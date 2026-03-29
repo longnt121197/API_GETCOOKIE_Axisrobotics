@@ -1,0 +1,8 @@
+node_modules/
+axis-cookies.json
+axis-cookies.txt
+axis-cookies.errors.json
+*-axis-cookies.json
+*-axis-cookies.txt
+*-axis-cookies.errors.json
+*.log
