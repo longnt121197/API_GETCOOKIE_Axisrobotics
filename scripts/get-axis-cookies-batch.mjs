@@ -1,14 +1,18 @@
 import { chromium } from "playwright-core";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
+import readline from "node:readline";
 
 const REQUIRED_COOKIE_NAMES = [
   "privy-session",
   "axis_session",
   "privy-token",
 ];
+
+const OKX_EXTENSION_ORIGIN = "chrome-extension://oaonnfepgafchfeggefgljggcbeejddn";
+const OKX_EXTENSION_HOME_URL = `${OKX_EXTENSION_ORIGIN}/home.html#/unlock`;
 
 const DEFAULTS = {
   apiBase: "http://127.0.0.1:19995",
@@ -36,6 +40,8 @@ function parseArgs(argv) {
     interactive: argv.length === 0,
     keepOpen: false,
     limit: DEFAULTS.limit,
+    okxPassword: process.env.OKX_PASSWORD ?? "",
+    okxPasswordPrompt: null,
     output: DEFAULTS.output,
     retryErrorsFrom: "",
     sort: DEFAULTS.sort,
@@ -92,6 +98,9 @@ function parseArgs(argv) {
       case "--keep-open":
         options.keepOpen = true;
         break;
+      case "--okx-password":
+        options.okxPassword = requireValue(argv[++index], "--okx-password");
+        break;
       case "--interactive":
         options.interactive = true;
         break;
@@ -139,6 +148,7 @@ Options:
   --api-base <url>       GPM API base URL. Default: ${DEFAULTS.apiBase}
   --retry-errors-from <path>
                         Re-run failed profiles from a previous error JSON file
+  --okx-password <text>  OKX wallet password. Prefer OKX_PASSWORD env instead
   --keep-open            Do not close the profile after processing
   --interactive          Prompt for the run settings
   --help, -h             Show this help
@@ -153,6 +163,25 @@ function requireValue(value, flagName) {
   }
 
   return value;
+}
+
+function getAppBaseDir() {
+  const execDir = dirname(process.execPath);
+  const entryDir = process.argv[1] ? dirname(resolve(process.argv[1])) : process.cwd();
+
+  // When packaged as an exe, process.execPath points to the app binary.
+  // When running with node, prefer the current working directory.
+  return process.argv0 && process.argv0.toLowerCase().includes("node")
+    ? process.cwd()
+    : execDir || entryDir;
+}
+
+function resolveOutputPath(filePath) {
+  if (isAbsolute(filePath)) {
+    return filePath;
+  }
+
+  return join(getAppBaseDir(), filePath);
 }
 
 function parseInteger(value, flagName) {
@@ -177,8 +206,16 @@ function log(message) {
   process.stderr.write(`${new Date().toISOString()} ${message}\n`);
 }
 
+function walletLog(profileLabel, message) {
+  log(`[${profileLabel}] [wallet] ${message}`);
+}
+
 async function delay(ms) {
   await new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
+}
+
+async function shortPause(ms = 1_500) {
+  await delay(ms);
 }
 
 async function fetchJson(url, timeoutMs = 30_000) {
@@ -274,7 +311,7 @@ async function selectProfiles(options) {
 }
 
 async function loadRetryProfiles(retryErrorsFromPath) {
-  const rawContent = await readFile(resolve(retryErrorsFromPath), "utf8");
+  const rawContent = await readFile(resolveOutputPath(retryErrorsFromPath), "utf8");
   let parsed;
 
   try {
@@ -384,9 +421,33 @@ function summarizeFoundCookies(cookies) {
   return names.length > 0 ? names.join(", ") : "none";
 }
 
+function collectRequiredCookies(cookies) {
+  const cookiesByName = new Map(
+    cookies
+      .filter((cookie) => REQUIRED_COOKIE_NAMES.includes(cookie.name))
+      .map((cookie) => [cookie.name, cookie]),
+  );
+
+  const missing = REQUIRED_COOKIE_NAMES.filter((name) => !cookiesByName.has(name));
+  if (missing.length > 0) {
+    return null;
+  }
+
+  return {
+    cookies: REQUIRED_COOKIE_NAMES.map((name) => cookiesByName.get(name)),
+    cookieHeader: buildCookieHeader(cookiesByName),
+  };
+}
+
+async function tryGetRequiredCookies(context, targetUrl) {
+  const cookies = await context.cookies(targetUrl);
+  return collectRequiredCookies(cookies);
+}
+
 async function waitForCookies(context, targetUrl, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   let lastSeenNames = [];
+  log(`[cookies] waiting for required cookies on ${targetUrl}`);
 
   while (Date.now() < deadline) {
     const cookies = await context.cookies(targetUrl);
@@ -404,10 +465,7 @@ async function waitForCookies(context, targetUrl, timeoutMs) {
 
     const missing = REQUIRED_COOKIE_NAMES.filter((name) => !cookiesByName.has(name));
     if (missing.length === 0) {
-      return {
-        cookies: REQUIRED_COOKIE_NAMES.map((name) => cookiesByName.get(name)),
-        cookieHeader: buildCookieHeader(cookiesByName),
-      };
+      return collectRequiredCookies(cookies);
     }
 
     await delay(DEFAULTS.pollIntervalMs);
@@ -418,39 +476,37 @@ async function waitForCookies(context, targetUrl, timeoutMs) {
 }
 
 async function persistResults(outputPath, results) {
-  const resolvedOutputPath = resolve(outputPath);
+  const resolvedOutputPath = resolveOutputPath(outputPath);
   await mkdir(dirname(resolvedOutputPath), { recursive: true });
   await writeFile(resolvedOutputPath, `${JSON.stringify(results, null, 2)}\n`, "utf8");
 }
 
 function resolveErrorOutputPath(jsonOutputPath, explicitErrorOutputPath) {
   if (explicitErrorOutputPath) {
-    return resolve(explicitErrorOutputPath);
+    return explicitErrorOutputPath;
   }
 
-  const resolvedJsonPath = resolve(jsonOutputPath);
-  if (resolvedJsonPath.toLowerCase().endsWith(".json")) {
-    return resolvedJsonPath.slice(0, -5) + ".errors.json";
+  if (jsonOutputPath.toLowerCase().endsWith(".json")) {
+    return jsonOutputPath.slice(0, -5) + ".errors.json";
   }
 
-  return `${resolvedJsonPath}.errors.json`;
+  return `${jsonOutputPath}.errors.json`;
 }
 
 function resolveTxtOutputPath(jsonOutputPath, explicitTxtOutputPath) {
   if (explicitTxtOutputPath) {
-    return resolve(explicitTxtOutputPath);
+    return explicitTxtOutputPath;
   }
 
-  const resolvedJsonPath = resolve(jsonOutputPath);
-  if (resolvedJsonPath.toLowerCase().endsWith(".json")) {
-    return resolvedJsonPath.slice(0, -5) + ".txt";
+  if (jsonOutputPath.toLowerCase().endsWith(".json")) {
+    return jsonOutputPath.slice(0, -5) + ".txt";
   }
 
-  return `${resolvedJsonPath}.txt`;
+  return `${jsonOutputPath}.txt`;
 }
 
 async function persistCookieLines(txtOutputPath, results) {
-  const resolvedTxtOutputPath = resolve(txtOutputPath);
+  const resolvedTxtOutputPath = resolveOutputPath(txtOutputPath);
   await mkdir(dirname(resolvedTxtOutputPath), { recursive: true });
 
   const lines = results
@@ -465,7 +521,7 @@ async function persistCookieLines(txtOutputPath, results) {
 }
 
 async function persistErrorResults(errorOutputPath, results) {
-  const resolvedErrorOutputPath = resolve(errorOutputPath);
+  const resolvedErrorOutputPath = resolveOutputPath(errorOutputPath);
   await mkdir(dirname(resolvedErrorOutputPath), { recursive: true });
 
   const failedResults = results
@@ -492,6 +548,8 @@ async function promptForMissingOptions(options) {
     output: process.stdout,
   });
 
+  let promptValues;
+
   try {
     process.stdout.write("Nhap thong tin chay batch.\n");
 
@@ -517,18 +575,10 @@ async function promptForMissingOptions(options) {
       ? parsePositiveInteger(concurrencyAnswer.trim(), "concurrency")
       : options.concurrency;
 
-    const keepOpenAnswer = await rl.question(`Keep profiles open? (y/N) [${options.keepOpen ? "y" : "N"}]: `);
-    const normalizedKeepOpen = keepOpenAnswer.trim().toLowerCase();
-    const keepOpen = normalizedKeepOpen
-      ? ["y", "yes"].includes(normalizedKeepOpen)
-      : options.keepOpen;
-
-    return {
-      ...options,
+    promptValues = {
       endIndex,
       hasExplicitRange: true,
       concurrency,
-      keepOpen,
       limit: endIndex - startIndex + 1,
       output,
       startIndex,
@@ -536,6 +586,504 @@ async function promptForMissingOptions(options) {
     };
   } finally {
     rl.close();
+  }
+
+  const okxPassword = options.okxPassword || await promptSecret("OKX wallet password [optional]: ", { allowEmpty: true });
+
+  return {
+    ...options,
+    ...promptValues,
+    okxPassword,
+  };
+}
+
+function maskValue(value) {
+  return "*".repeat(value.length);
+}
+
+async function promptSecret(question, { allowEmpty = false } = {}) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error("Cannot prompt for secret input in a non-interactive terminal. Set OKX_PASSWORD instead.");
+  }
+
+  return new Promise((resolvePromise, rejectPromise) => {
+    let secret = "";
+
+    const cleanup = () => {
+      process.stdin.removeListener("keypress", handleKeypress);
+      if (process.stdin.isTTY) {
+        process.stdin.setRawMode(false);
+      }
+      process.stdin.pause();
+      process.stdout.write("\n");
+    };
+
+    const handleKeypress = (_str, key) => {
+      if (key?.name === "return" || key?.name === "enter") {
+        cleanup();
+        if (!allowEmpty && !secret) {
+          rejectPromise(new Error("Secret input cannot be empty"));
+          return;
+        }
+        resolvePromise(secret);
+        return;
+      }
+
+      if (key?.name === "backspace") {
+        if (secret.length > 0) {
+          secret = secret.slice(0, -1);
+          process.stdout.write("\b \b");
+        }
+        return;
+      }
+
+      if (key?.sequence === "\u0003") {
+        cleanup();
+        rejectPromise(new Error("Secret prompt cancelled"));
+        return;
+      }
+
+      if (key?.sequence && !key.ctrl && !key.meta) {
+        secret += key.sequence;
+        process.stdout.write("*");
+      }
+    };
+
+    process.stdout.write(question);
+    readline.emitKeypressEvents(process.stdin);
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.on("keypress", handleKeypress);
+  });
+}
+
+async function getOkxPassword(options) {
+  if (options.okxPassword) {
+    return options.okxPassword;
+  }
+
+  if (options.okxPasswordPrompt) {
+    return options.okxPasswordPrompt;
+  }
+
+  options.okxPasswordPrompt = promptSecret("OKX wallet password: ").then((password) => {
+    if (!password) {
+      throw new Error("OKX password cannot be empty");
+    }
+    options.okxPassword = password;
+    return password;
+  });
+
+  return options.okxPasswordPrompt;
+}
+
+async function waitForAnyLocator(locators, timeoutMs, description) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+
+  while (Date.now() < deadline) {
+    for (const locator of locators) {
+      try {
+        await locator.waitFor({ state: "visible", timeout: 1_000 });
+        return locator;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+  }
+
+  throw new Error(`Timed out waiting for ${description}: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
+}
+
+function buildTextLocators(page, labels) {
+  return labels.map((label) => page.locator(`text=${label}`).first());
+}
+
+async function clickByText(page, labels, description, timeoutMs = 30_000, profileLabel = "wallet") {
+  walletLog(profileLabel, `waiting for ${description}: ${labels.join(" | ")}`);
+  const locator = await waitForAnyLocator(buildTextLocators(page, labels), timeoutMs, description);
+  walletLog(profileLabel, `clicking ${description}`);
+  await locator.click();
+  await shortPause(1_500);
+}
+
+async function clickLocator(locator, description, profileLabel) {
+  walletLog(profileLabel, `clicking ${description}`);
+  await locator.click();
+  await shortPause(1_500);
+}
+
+async function dismissOkxCancelIfPresent(page, profileLabel, stageLabel) {
+  const cancelLocator = await findVisibleLocator(getOkxActionLocators(page, "Cancel"));
+  if (!cancelLocator) {
+    walletLog(profileLabel, `${stageLabel}: Cancel button not visible`);
+    return false;
+  }
+
+  walletLog(profileLabel, `${stageLabel}: Cancel button visible`);
+  await clickLocator(cancelLocator, "OKX cancel button", profileLabel);
+  await shortPause(2_000);
+  return true;
+}
+
+function getOkxActionLocators(page, label) {
+  return [
+    page.locator(`button[data-testid="okd-button"]:has-text("${label}")`).first(),
+    page.locator(`text=${label}`).first(),
+  ];
+}
+
+async function findVisibleLocator(locators) {
+  for (const locator of locators) {
+    const visible = await locator.isVisible().catch(() => false);
+    if (visible) {
+      return locator;
+    }
+  }
+
+  return null;
+}
+
+async function getOkxVisibleActions(page) {
+  const connectLocator = await findVisibleLocator(getOkxActionLocators(page, "Connect"));
+  const confirmLocator = await findVisibleLocator(getOkxActionLocators(page, "Confirm"));
+  const connectedLocator = await findVisibleLocator([page.locator("text=Connected").first()]);
+
+  return {
+    connectLocator,
+    confirmLocator,
+    connectedLocator,
+    connectVisible: Boolean(connectLocator),
+    confirmVisible: Boolean(confirmLocator),
+    connectedVisible: Boolean(connectedLocator),
+  };
+}
+
+async function ensureOkxUnlocked(context, options, profileLabel) {
+  const password = await getOkxPassword(options);
+  const walletPage = await context.newPage();
+
+  walletLog(profileLabel, "opening OKX extension home");
+  await walletPage.goto(OKX_EXTENSION_HOME_URL, {
+    timeout: 60_000,
+    waitUntil: "domcontentloaded",
+  });
+
+  await shortPause();
+
+  const accountReadyLocator = walletPage.locator("text=Account 01").first();
+  const passwordInput = walletPage.locator('input[data-testid="okd-input"][type="password"]').first();
+
+  await dismissOkxCancelIfPresent(walletPage, profileLabel, "before unlock check");
+
+  if (await accountReadyLocator.isVisible().catch(() => false)) {
+    walletLog(profileLabel, "OKX already unlocked");
+    return walletPage;
+  }
+
+  walletLog(profileLabel, "waiting for OKX password input");
+  await passwordInput.waitFor({ state: "visible", timeout: 30_000 });
+  await passwordInput.fill(password);
+  walletLog(profileLabel, `entered OKX password ${maskValue(password)}`);
+  await shortPause();
+
+  await clickByText(walletPage, ["Unlock"], "OKX unlock button", 30_000, profileLabel);
+  await shortPause(2_000);
+  await dismissOkxCancelIfPresent(walletPage, profileLabel, "after unlock");
+  await accountReadyLocator.waitFor({ state: "visible", timeout: 30_000 });
+  walletLog(profileLabel, "OKX wallet unlocked and Account 01 is visible");
+
+  return walletPage;
+}
+
+function findLatestOkxPage(context) {
+  const okxPages = context.pages().filter((currentPage) => currentPage.url().startsWith(OKX_EXTENSION_ORIGIN));
+  return okxPages.at(-1) ?? null;
+}
+
+async function waitForOkxActionPage(context, fallbackPage, timeoutMs = 30_000, profileLabel = "wallet") {
+  const deadline = Date.now() + timeoutMs;
+  let seenUrls = new Set();
+
+  while (Date.now() < deadline) {
+    const candidate = findLatestOkxPage(context) ?? fallbackPage;
+    if (candidate) {
+      seenUrls.add(candidate.url());
+      walletLog(profileLabel, `inspecting OKX page: ${candidate.url() || "about:blank"}`);
+      const connectLocator = candidate.locator("text=Connect").first();
+      const confirmLocator = candidate.locator("text=Confirm").first();
+
+      const connectVisible = await connectLocator.isVisible().catch(() => false);
+      const confirmVisible = await confirmLocator.isVisible().catch(() => false);
+      const connectedVisible = await candidate.locator("text=Connected").first().isVisible().catch(() => false);
+
+      if (connectVisible) {
+        walletLog(profileLabel, "OKX action page shows Connect");
+      }
+      if (confirmVisible) {
+        walletLog(profileLabel, "OKX action page shows Confirm");
+      }
+      if (connectedVisible) {
+        walletLog(profileLabel, "OKX action page shows Connected");
+      }
+
+      if (connectVisible || confirmVisible || connectedVisible) {
+        return candidate;
+      }
+    }
+
+    await delay(500);
+  }
+
+  throw new Error(`Timed out waiting for OKX action page. Seen URLs: ${[...seenUrls].join(", ") || "none"}`);
+}
+
+async function captureOkxPopup(context, trigger, timeoutMs = 30_000, profileLabel = "wallet") {
+  const pagePromise = context.waitForEvent("page", { timeout: timeoutMs }).catch(() => null);
+  await trigger();
+  const popupPage = await pagePromise;
+
+  if (!popupPage) {
+    walletLog(profileLabel, "no new OKX popup page detected after provider click");
+    return null;
+  }
+
+  try {
+    await popupPage.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(() => {});
+  } catch {
+    // Best effort only.
+  }
+
+  walletLog(profileLabel, `detected popup page: ${popupPage.url() || "about:blank"}`);
+  return popupPage;
+}
+
+async function isPageClosed(page) {
+  if (!page) {
+    return true;
+  }
+
+  try {
+    return page.isClosed();
+  } catch {
+    return true;
+  }
+}
+
+async function inspectOkxStage(context, fallbackPage, profileLabel) {
+  const candidate = findLatestOkxPage(context) ?? fallbackPage;
+  if (!candidate || await isPageClosed(candidate)) {
+    return {
+      page: null,
+      url: "none",
+      connectVisible: false,
+      confirmVisible: false,
+      connectedVisible: false,
+    };
+  }
+
+  const url = candidate.url() || "about:blank";
+  const visibleActions = await getOkxVisibleActions(candidate);
+  const connectVisible = visibleActions.connectVisible;
+  const confirmVisible = visibleActions.confirmVisible;
+  const connectedVisible = visibleActions.connectedVisible;
+
+  walletLog(
+    profileLabel,
+    `OKX stage url=${url} connect=${connectVisible} confirm=${confirmVisible} connected=${connectedVisible}`,
+  );
+
+  return {
+    page: candidate,
+    url,
+    connectVisible,
+    confirmVisible,
+    connectedVisible,
+  };
+}
+
+async function waitForOkxStage(context, fallbackPage, profileLabel, timeoutMs, predicate, description) {
+  const deadline = Date.now() + timeoutMs;
+  let lastStage = null;
+
+  while (Date.now() < deadline) {
+    const stage = await inspectOkxStage(context, fallbackPage, profileLabel);
+    lastStage = stage;
+
+    if (predicate(stage)) {
+      return stage;
+    }
+
+    await delay(750);
+  }
+
+  throw new Error(
+    `Timed out waiting for ${description}. Last stage: ${lastStage ? JSON.stringify({
+      url: lastStage.url,
+      connectVisible: lastStage.connectVisible,
+      confirmVisible: lastStage.confirmVisible,
+      connectedVisible: lastStage.connectedVisible,
+    }) : "none"}`,
+  );
+}
+
+async function waitForOptionalOkxStage(context, fallbackPage, profileLabel, description) {
+  const attempts = 3;
+  const intervalMs = 3_000;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    walletLog(profileLabel, `${description}: follow-up check ${attempt}/${attempts}`);
+    const stage = await inspectOkxStage(context, fallbackPage, profileLabel);
+    if (stage.connectedVisible || stage.connectVisible || stage.confirmVisible) {
+      walletLog(profileLabel, `detected optional ${description}`);
+      return stage;
+    }
+
+    if (attempt < attempts) {
+      await delay(intervalMs);
+    }
+  }
+
+  walletLog(profileLabel, `no optional ${description} detected after ${attempts} checks`);
+  return null;
+}
+
+async function runOkxActionRound(context, currentPage, profileLabel, roundNumber) {
+  const safePage = currentPage ?? findLatestOkxPage(context);
+  if (!safePage || await isPageClosed(safePage)) {
+    walletLog(profileLabel, `action round ${roundNumber}: no active OKX page`);
+    return {
+      page: null,
+      actionTaken: false,
+      connectedVisible: false,
+    };
+  }
+
+  await safePage.bringToFront().catch(() => {});
+  await shortPause();
+
+  const visibleActions = await getOkxVisibleActions(safePage);
+  walletLog(
+    profileLabel,
+    `action round ${roundNumber}: connectVisible=${visibleActions.connectVisible} confirmVisible=${visibleActions.confirmVisible} connectedVisible=${visibleActions.connectedVisible}`,
+  );
+
+  if (visibleActions.connectedVisible) {
+    walletLog(profileLabel, `action round ${roundNumber}: already connected`);
+    return {
+      page: safePage,
+      actionTaken: false,
+      connectedVisible: true,
+    };
+  }
+
+  if (visibleActions.confirmVisible && visibleActions.confirmLocator) {
+    await clickLocator(visibleActions.confirmLocator, `OKX confirm button (round ${roundNumber})`, profileLabel);
+    await shortPause(2_000);
+    return {
+      page: safePage,
+      actionTaken: true,
+      connectedVisible: false,
+    };
+  }
+
+  if (visibleActions.connectVisible && visibleActions.connectLocator) {
+    await clickLocator(visibleActions.connectLocator, `OKX connect button (round ${roundNumber})`, profileLabel);
+    await shortPause(2_000);
+    return {
+      page: safePage,
+      actionTaken: true,
+      connectedVisible: false,
+    };
+  }
+
+  walletLog(profileLabel, `action round ${roundNumber}: no Connect/Confirm button visible`);
+  return {
+    page: safePage,
+    actionTaken: false,
+    connectedVisible: false,
+  };
+}
+
+async function connectWalletOnAxis(page, context, walletPage, options, profileLabel) {
+  walletLog(profileLabel, "starting Axis wallet login flow");
+
+  walletLog(profileLabel, "bringing Axis tab to front");
+  await page.bringToFront();
+  await shortPause();
+  walletLog(profileLabel, `Axis page URL before login: ${page.url()}`);
+  await clickByText(page, ["Log in", "Login"], "Axis log in button", 30_000, profileLabel);
+  await shortPause(2_000);
+
+  await clickByText(page, ["Continue with Wallet"], "Continue with Wallet button", 30_000, profileLabel);
+  await shortPause(2_000);
+
+  const providerLocator = await waitForAnyLocator(
+    buildTextLocators(page, ["OKX Wallet"]),
+    30_000,
+    "OKX Wallet provider",
+  );
+  walletLog(profileLabel, "clicking OKX Wallet provider");
+  const popupPage = await captureOkxPopup(context, async () => {
+    await providerLocator.click();
+  }, 30_000, profileLabel);
+  await shortPause(2_000);
+
+  const preferredActionPage = popupPage ?? walletPage ?? findLatestOkxPage(context);
+  if (preferredActionPage) {
+    walletLog(profileLabel, "bringing OKX action page to front");
+    await preferredActionPage.bringToFront().catch(() => {});
+    await shortPause();
+  }
+  walletLog(profileLabel, "waiting for OKX action page after choosing provider");
+  const actionPage = await waitForOkxActionPage(context, preferredActionPage, 30_000, profileLabel);
+  await actionPage.bringToFront().catch(() => {});
+  await shortPause();
+
+  if (popupPage && walletPage && walletPage !== popupPage && !walletPage.isClosed()) {
+    walletLog(profileLabel, "closing OKX extension home tab and keeping popup page");
+    await walletPage.close().catch(() => {});
+  }
+
+  let finalActionPage = actionPage;
+
+  for (let round = 1; round <= 2; round += 1) {
+    const roundResult = await runOkxActionRound(context, finalActionPage, profileLabel, round);
+    finalActionPage = roundResult.page ?? finalActionPage;
+
+    if (roundResult.connectedVisible) {
+      walletLog(profileLabel, `action round ${round}: connected, stopping popup actions`);
+      break;
+    }
+
+    if (!roundResult.actionTaken) {
+      walletLog(profileLabel, `action round ${round}: no action taken, continue to cookie check`);
+      break;
+    }
+
+    if (round === 2) {
+      walletLog(profileLabel, "completed maximum popup action rounds, continue to cookie check");
+      break;
+    }
+
+    walletLog(profileLabel, "waiting for a possible follow-up OKX popup/action");
+    const followUpStage = await waitForOptionalOkxStage(
+      context,
+      finalActionPage,
+      profileLabel,
+      "follow-up OKX action stage",
+    );
+
+    if (!followUpStage) {
+      walletLog(profileLabel, "no follow-up popup detected, continue to cookie check");
+      break;
+    }
+
+    finalActionPage = followUpStage.page ?? finalActionPage;
+  }
+
+  if (!options.keepOpen && finalActionPage && !(await isPageClosed(finalActionPage))) {
+    await finalActionPage.close().catch(() => {});
   }
 }
 
@@ -563,8 +1111,27 @@ async function processProfile(profile, options) {
       waitUntil: "domcontentloaded",
     });
 
-    log(`[profile ${profile.index}] waiting for cookies`);
-    const { cookies, cookieHeader } = await waitForCookies(context, options.targetUrl, options.timeoutMs);
+    let cookieResult = await tryGetRequiredCookies(context, options.targetUrl);
+
+    if (!cookieResult) {
+      const profileLabel = `profile ${profile.index}`;
+      log(`[profile ${profile.index}] cookies missing, starting wallet connect flow`);
+      const walletPage = await ensureOkxUnlocked(context, options, profileLabel);
+      if (walletPage && !walletPage.isClosed()) {
+        log(`[profile ${profile.index}] wallet unlocked, closing extension home tab`);
+        await walletPage.close().catch(() => {});
+      }
+      log(`[profile ${profile.index}] wallet unlocked, returning to Axis tab`);
+      await page.bringToFront();
+      await shortPause();
+      await connectWalletOnAxis(page, context, null, options, profileLabel);
+      log(`[profile ${profile.index}] waiting for cookies after wallet connect`);
+      cookieResult = await waitForCookies(context, options.targetUrl, options.timeoutMs);
+    } else {
+      log(`[profile ${profile.index}] required cookies already present`);
+    }
+
+    const { cookies, cookieHeader } = cookieResult;
     log(`[profile ${profile.index}] success with cookies: ${summarizeFoundCookies(cookies)}`);
 
     result.status = "success";
@@ -633,7 +1200,7 @@ async function main() {
   const errorOutputPath = resolveErrorOutputPath(options.output, options.errorOutput);
   log(
     options.retryErrorsFrom
-      ? `[init] retrying failed profiles from ${resolve(options.retryErrorsFrom)} with concurrency ${options.concurrency}`
+      ? `[init] retrying failed profiles from ${resolveOutputPath(options.retryErrorsFrom)} with concurrency ${options.concurrency}`
       : `[init] loading profiles ${options.startIndex}-${options.startIndex + options.limit - 1} from ${options.apiBase} with concurrency ${options.concurrency}`,
   );
 
@@ -654,9 +1221,9 @@ async function main() {
     await persistQueue;
   });
 
-  log(`[done] wrote ${results.length} results to ${resolve(options.output)}`);
-  log(`[done] wrote ${results.filter((result) => result.status === "success").length} cookie lines to ${txtOutputPath}`);
-  log(`[done] wrote ${results.filter((result) => result.status === "error").length} failed profiles to ${errorOutputPath}`);
+  log(`[done] wrote ${results.length} results to ${resolveOutputPath(options.output)}`);
+  log(`[done] wrote ${results.filter((result) => result.status === "success").length} cookie lines to ${resolveOutputPath(txtOutputPath)}`);
+  log(`[done] wrote ${results.filter((result) => result.status === "error").length} failed profiles to ${resolveOutputPath(errorOutputPath)}`);
 }
 
 main().catch((error) => {

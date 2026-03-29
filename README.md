@@ -22,6 +22,21 @@ Retry only failed profiles from the default error file:
 .\retry-axis-cookies.cmd
 ```
 
+If cookies are missing, the script can now unlock OKX and run the wallet-connect flow automatically.
+Preferred password setup:
+
+```powershell
+$env:OKX_PASSWORD="your-wallet-password"
+.\run-axis-cookies.cmd
+```
+
+If `OKX_PASSWORD` is not set, the interactive prompt can collect the password up front.
+
+If you leave `JSON output` or `TXT output` blank, the files are created in the main app folder:
+
+- when running with `node`: the current working folder
+- when running as a packaged `.exe`: the folder that contains the `.exe`
+
 You can still pass extra options when needed:
 
 ```powershell
@@ -67,6 +82,7 @@ Useful options:
 - `--target-url <url>`: page to open before reading cookies. Default `https://hub.axisrobotics.ai/?tab=hub`.
 - `--api-base <url>`: GPM local API base URL. Default `http://127.0.0.1:19995`.
 - `--retry-errors-from <path>`: rerun failed profiles from a previous error file.
+- `--okx-password <text>`: OKX wallet password. Prefer `OKX_PASSWORD` env instead.
 - `--keep-open`: do not close the profile after processing.
 - `--interactive`: prompt for the run settings.
 
@@ -78,7 +94,16 @@ The script writes:
 - a TXT file where each successful cookie header is stored on its own line
 - an error JSON file that contains only failed profiles and can be used for reruns
 
-If you run without flags, the prompt now also asks for `Concurrency`.
+If you run without flags, the prompt now asks for:
+
+- start index
+- end index
+- JSON output
+- TXT output
+- concurrency
+- OKX wallet password (optional)
+
+Interactive mode defaults to closing the profile after each run. Use `--keep-open` only when you explicitly want to keep profiles open.
 
 ## Output shape
 
