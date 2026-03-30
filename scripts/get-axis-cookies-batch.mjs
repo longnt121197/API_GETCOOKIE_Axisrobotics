@@ -218,6 +218,10 @@ async function shortPause(ms = 1_500) {
   await delay(ms);
 }
 
+function randomIntBetween(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
 async function fetchJson(url, timeoutMs = 30_000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -475,6 +479,50 @@ async function waitForCookies(context, targetUrl, timeoutMs) {
   throw new Error(`Missing required cookies after timeout: ${missingSummary || "unknown"}`);
 }
 
+async function reloadPage(page, profileLabel, reason) {
+  walletLog(profileLabel, `reloading page (${reason})`);
+  await page.bringToFront().catch(() => {});
+  await page.reload({
+    timeout: 60_000,
+    waitUntil: "domcontentloaded",
+  });
+  await shortPause(2_000);
+  walletLog(profileLabel, `page reloaded, current URL: ${page.url()}`);
+}
+
+async function waitForCookiesWithReloads(context, page, targetUrl, timeoutMs, profileLabel, reloadAttempts = 2) {
+  let lastError;
+
+  for (let attempt = 0; attempt <= reloadAttempts; attempt += 1) {
+    if (attempt > 0) {
+      await reloadPage(page, profileLabel, `missing cookies retry ${attempt}/${reloadAttempts}`);
+    }
+
+    const immediateCookies = await tryGetRequiredCookies(context, targetUrl);
+    if (immediateCookies) {
+      walletLog(profileLabel, `required cookies found immediately on attempt ${attempt + 1}`);
+      return immediateCookies;
+    }
+
+    try {
+      return await waitForCookies(context, targetUrl, timeoutMs);
+    } catch (error) {
+      lastError = error;
+
+      if (attempt >= reloadAttempts) {
+        break;
+      }
+
+      walletLog(
+        profileLabel,
+        `cookies still missing after wait on attempt ${attempt + 1}; retrying with page reload`,
+      );
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
 async function persistResults(outputPath, results) {
   const resolvedOutputPath = resolveOutputPath(outputPath);
   await mkdir(dirname(resolvedOutputPath), { recursive: true });
@@ -705,6 +753,38 @@ async function clickByText(page, labels, description, timeoutMs = 30_000, profil
   walletLog(profileLabel, `clicking ${description}`);
   await locator.click();
   await shortPause(1_500);
+}
+
+async function clickByTextWithReloads(
+  page,
+  labels,
+  description,
+  timeoutMs = 30_000,
+  profileLabel = "wallet",
+  reloadAttempts = 2,
+) {
+  let lastError;
+
+  for (let attempt = 0; attempt <= reloadAttempts; attempt += 1) {
+    try {
+      await clickByText(page, labels, description, timeoutMs, profileLabel);
+      return;
+    } catch (error) {
+      lastError = error;
+
+      if (attempt >= reloadAttempts) {
+        break;
+      }
+
+      walletLog(
+        profileLabel,
+        `${description} not visible on attempt ${attempt + 1}; retrying after page reload`,
+      );
+      await reloadPage(page, profileLabel, `${description} retry ${attempt + 1}/${reloadAttempts}`);
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 async function clickLocator(locator, description, profileLabel) {
@@ -1012,7 +1092,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
   await page.bringToFront();
   await shortPause();
   walletLog(profileLabel, `Axis page URL before login: ${page.url()}`);
-  await clickByText(page, ["Log in", "Login"], "Axis log in button", 30_000, profileLabel);
+  await clickByTextWithReloads(page, ["Log in", "Login"], "Axis log in button", 30_000, profileLabel);
   await shortPause(2_000);
 
   await clickByText(page, ["Continue with Wallet"], "Continue with Wallet button", 30_000, profileLabel);
@@ -1098,6 +1178,15 @@ async function processProfile(profile, options) {
 
   try {
     log(`[profile ${profile.index}] starting ${profile.name} (${profile.id})`);
+
+    if (options.concurrency > 1) {
+      const startDelayMs = randomIntBetween(5_000, 15_000);
+      log(
+        `[profile ${profile.index}] concurrency=${options.concurrency}, waiting ${startDelayMs}ms before opening profile`,
+      );
+      await delay(startDelayMs);
+    }
+
     const startData = await startProfile(options.apiBase, profile.id);
     const endpoint = normalizeRemoteDebuggingAddress(startData.remote_debugging_address);
     log(`[profile ${profile.index}] attached endpoint ${endpoint}`);
@@ -1126,7 +1215,13 @@ async function processProfile(profile, options) {
       await shortPause();
       await connectWalletOnAxis(page, context, null, options, profileLabel);
       log(`[profile ${profile.index}] waiting for cookies after wallet connect`);
-      cookieResult = await waitForCookies(context, options.targetUrl, options.timeoutMs);
+      cookieResult = await waitForCookiesWithReloads(
+        context,
+        page,
+        options.targetUrl,
+        options.timeoutMs,
+        profileLabel,
+      );
     } else {
       log(`[profile ${profile.index}] required cookies already present`);
     }
