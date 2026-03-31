@@ -16,6 +16,8 @@ Recommended on Windows:
 .\run-axis-cookies.cmd
 ```
 
+Open `GPMLogin` before starting the batch. If GPM is closed or its local API is not ready, the script now stops with a clear error telling the user to open GPM first.
+
 Retry only failed profiles from the default error file:
 
 ```powershell
@@ -93,6 +95,7 @@ The script writes:
 - a JSON file with full per-profile status
 - a TXT file where each successful cookie header is stored on its own line
 - an error JSON file that contains only failed profiles and can be used for reruns
+- a detailed `axis-cookies.log` file inside the per-run output folder with wallet/popup trace lines
 
 If you run without flags, the prompt now asks for:
 
@@ -104,6 +107,8 @@ If you run without flags, the prompt now asks for:
 - OKX wallet password (optional)
 
 Interactive mode defaults to closing the profile after each run. Use `--keep-open` only when you explicitly want to keep profiles open.
+
+When `--concurrency` is greater than `1`, profiles still open in parallel, but the OKX unlock/connect popup flow is now handled one profile at a time to avoid missed wallet actions on slower machines.
 
 ## Output shape
 

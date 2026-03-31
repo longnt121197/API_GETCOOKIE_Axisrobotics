@@ -1,6 +1,6 @@
 import { chromium } from "playwright-core";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
 import readline from "node:readline";
@@ -13,6 +13,12 @@ const REQUIRED_COOKIE_NAMES = [
 
 const OKX_EXTENSION_ORIGIN = "chrome-extension://oaonnfepgafchfeggefgljggcbeejddn";
 const OKX_EXTENSION_HOME_URL = `${OKX_EXTENSION_ORIGIN}/home.html#/unlock`;
+const OKX_POPUP_DETECTION_TIMEOUT_MS = 60_000;
+const OKX_ACTION_PAGE_TIMEOUT_MS = 60_000;
+const OKX_FOLLOW_UP_STAGE_TIMEOUT_MS = 60_000;
+const OKX_SIGNATURE_CONFIRM_TIMEOUT_MS = 45_000;
+const OKX_POST_ACTION_SETTLE_MS = 5_000;
+const MAX_OKX_ACTION_ROUNDS = 3;
 
 const DEFAULTS = {
   apiBase: "http://127.0.0.1:19995",
@@ -184,6 +190,33 @@ function resolveOutputPath(filePath) {
   return join(getAppBaseDir(), filePath);
 }
 
+function formatRunTimestamp(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+
+  return [
+    pad(date.getDate()),
+    pad(date.getMonth() + 1),
+    date.getFullYear(),
+    pad(date.getHours()),
+    pad(date.getMinutes()),
+  ].join("-");
+}
+
+function buildRunOutputPaths(outputPath, explicitTxtOutputPath, explicitErrorOutputPath, timestamp) {
+  const resolvedJsonOutputPath = resolveOutputPath(outputPath);
+  const jsonPathInfo = parse(resolvedJsonOutputPath);
+  const runDirPath = join(jsonPathInfo.dir, `${jsonPathInfo.name}-${timestamp}`);
+  const txtBaseName = parse(explicitTxtOutputPath || resolveTxtOutputPath(outputPath, "")).base;
+  const errorBaseName = parse(explicitErrorOutputPath || resolveErrorOutputPath(outputPath, "")).base;
+
+  return {
+    runDirPath,
+    outputPath: join(runDirPath, jsonPathInfo.base),
+    txtOutputPath: join(runDirPath, txtBaseName),
+    errorOutputPath: join(runDirPath, errorBaseName),
+  };
+}
+
 function parseInteger(value, flagName) {
   const parsed = Number.parseInt(requireValue(value, flagName), 10);
   if (Number.isNaN(parsed)) {
@@ -203,11 +236,60 @@ function parsePositiveInteger(value, flagName) {
 }
 
 function log(message) {
-  process.stderr.write(`${new Date().toISOString()} ${message}\n`);
+  const line = `${new Date().toISOString()} ${message}\n`;
+  process.stderr.write(line);
+  queueLogWrite(line);
 }
 
 function walletLog(profileLabel, message) {
   log(`[${profileLabel}] [wallet] ${message}`);
+}
+
+const LOG_STATE = {
+  filePath: "",
+  pendingWrite: Promise.resolve(),
+};
+
+const WALLET_FLOW_LOCK = {
+  tail: Promise.resolve(),
+};
+
+function configureLogFile(filePath) {
+  LOG_STATE.filePath = filePath ? resolveOutputPath(filePath) : "";
+}
+
+function queueLogWrite(line) {
+  if (!LOG_STATE.filePath) {
+    return;
+  }
+
+  const targetPath = LOG_STATE.filePath;
+  LOG_STATE.pendingWrite = LOG_STATE.pendingWrite
+    .then(() => appendFile(targetPath, line, "utf8"))
+    .catch(() => {});
+}
+
+async function flushLogs() {
+  await LOG_STATE.pendingWrite;
+}
+
+async function withWalletFlowLock(profileLabel, action) {
+  walletLog(profileLabel, "waiting for wallet flow lock");
+  const previousTail = WALLET_FLOW_LOCK.tail;
+  let releaseLock = () => {};
+  WALLET_FLOW_LOCK.tail = new Promise((resolve) => {
+    releaseLock = resolve;
+  });
+
+  await previousTail.catch(() => {});
+  walletLog(profileLabel, "wallet flow lock acquired");
+
+  try {
+    return await action();
+  } finally {
+    walletLog(profileLabel, "wallet flow lock released");
+    releaseLock();
+  }
 }
 
 async function delay(ms) {
@@ -222,30 +304,74 @@ function randomIntBetween(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
+function computeStaggeredStartDelay(workerIndex, workerCount) {
+  const minDelayMs = 5_000;
+  const maxDelayMs = 15_000;
+
+  if (workerCount <= 1) {
+    return {
+      startDelayMs: 0,
+      slotStartMs: 0,
+      slotEndMs: 0,
+    };
+  }
+
+  const totalWindowMs = maxDelayMs - minDelayMs;
+  const slotStartMs = minDelayMs + Math.floor((totalWindowMs * workerIndex) / workerCount);
+  const slotEndMs = minDelayMs + Math.floor((totalWindowMs * (workerIndex + 1)) / workerCount);
+  const effectiveSlotEndMs = Math.max(slotStartMs, slotEndMs - 1);
+
+  return {
+    startDelayMs: randomIntBetween(slotStartMs, effectiveSlotEndMs),
+    slotStartMs,
+    slotEndMs: effectiveSlotEndMs,
+  };
+}
+
 async function fetchJson(url, timeoutMs = 30_000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url, {
-      method: "GET",
-      signal: controller.signal,
-    });
-
-    const text = await response.text();
-    let json;
-
     try {
-      json = text ? JSON.parse(text) : {};
+      const response = await fetch(url, {
+        method: "GET",
+        signal: controller.signal,
+      });
+
+      const text = await response.text();
+      let json;
+
+      try {
+        json = text ? JSON.parse(text) : {};
+      } catch (error) {
+        throw new Error(`Invalid JSON from ${url}: ${text.slice(0, 500)}`);
+      }
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} from ${url}: ${JSON.stringify(json)}`);
+      }
+
+      return json;
     } catch (error) {
-      throw new Error(`Invalid JSON from ${url}: ${text.slice(0, 500)}`);
-    }
+      if (error?.name === "AbortError") {
+        throw new Error(
+          `Timed out after ${timeoutMs}ms while calling GPM local API at ${url}. Open GPMLogin and make sure the local API is ready.`,
+        );
+      }
 
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} from ${url}: ${JSON.stringify(json)}`);
-    }
+      const errorCode = error?.cause?.code;
+      const fetchFailed = error instanceof TypeError && error.message === "fetch failed";
 
-    return json;
+      if (fetchFailed || ["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH"].includes(errorCode)) {
+        const suffix = errorCode ? ` (${errorCode})` : "";
+        throw new Error(
+          `Cannot connect to GPM local API at ${url}${suffix}. Open GPMLogin first, then try again.`,
+        );
+      }
+
+      throw error;
+    }
   } finally {
     clearTimeout(timeout);
   }
@@ -747,6 +873,61 @@ function buildTextLocators(page, labels) {
   return labels.map((label) => page.locator(`text=${label}`).first());
 }
 
+function getAxisConnectedWalletLocators(page) {
+  return [
+    page.locator("button").filter({ hasText: /0x[a-fA-F0-9]{4,}\.\.\.[a-fA-F0-9]{4,}/ }).first(),
+    page.locator("span").filter({ hasText: /0x[a-fA-F0-9]{4,}\.\.\.[a-fA-F0-9]{4,}/ }).first(),
+  ];
+}
+
+async function hasAxisConnectedWallet(page, profileLabel = "wallet") {
+  const walletLocator = await findVisibleLocator(getAxisConnectedWalletLocators(page));
+  const connected = Boolean(walletLocator);
+
+  walletLog(profileLabel, `Axis connected wallet button visible: ${connected}`);
+  return connected;
+}
+
+async function waitForAxisConnectedWallet(page, profileLabel, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+
+  walletLog(profileLabel, `waiting up to ${timeoutMs}ms for Axis connected wallet button`);
+
+  while (Date.now() < deadline) {
+    const walletLocator = await findVisibleLocator(getAxisConnectedWalletLocators(page));
+    if (walletLocator) {
+      walletLog(profileLabel, "Axis connected wallet button appeared");
+      return true;
+    }
+
+    await delay(1_000);
+  }
+
+  walletLog(profileLabel, "Axis connected wallet button did not appear within wait window");
+  return false;
+}
+
+async function waitForAxisConnectedWalletWithReloads(
+  page,
+  profileLabel,
+  timeoutMs = 10_000,
+  reloadAttempts = 2,
+) {
+  for (let attempt = 0; attempt <= reloadAttempts; attempt += 1) {
+    if (await waitForAxisConnectedWallet(page, profileLabel, timeoutMs)) {
+      return true;
+    }
+
+    if (attempt >= reloadAttempts) {
+      break;
+    }
+
+    await reloadPage(page, profileLabel, `waiting for Axis connected wallet retry ${attempt + 1}/${reloadAttempts}`);
+  }
+
+  return false;
+}
+
 async function clickByText(page, labels, description, timeoutMs = 30_000, profileLabel = "wallet") {
   walletLog(profileLabel, `waiting for ${description}: ${labels.join(" | ")}`);
   const locator = await waitForAnyLocator(buildTextLocators(page, labels), timeoutMs, description);
@@ -813,6 +994,14 @@ function getOkxActionLocators(page, label) {
   ];
 }
 
+function getOkxSignatureStageLocators(page) {
+  return [
+    page.locator('text=/^Signature request$/i').first(),
+    page.locator('text=/^Sign message$/i').first(),
+    page.locator('text=/request to sign/i').first(),
+  ];
+}
+
 async function findVisibleLocator(locators) {
   for (const locator of locators) {
     const visible = await locator.isVisible().catch(() => false);
@@ -828,14 +1017,17 @@ async function getOkxVisibleActions(page) {
   const connectLocator = await findVisibleLocator(getOkxActionLocators(page, "Connect"));
   const confirmLocator = await findVisibleLocator(getOkxActionLocators(page, "Confirm"));
   const connectedLocator = await findVisibleLocator([page.locator("text=Connected").first()]);
+  const signatureRequestLocator = await findVisibleLocator(getOkxSignatureStageLocators(page));
 
   return {
     connectLocator,
     confirmLocator,
     connectedLocator,
+    signatureRequestLocator,
     connectVisible: Boolean(connectLocator),
     confirmVisible: Boolean(confirmLocator),
     connectedVisible: Boolean(connectedLocator),
+    signatureRequestVisible: Boolean(signatureRequestLocator),
   };
 }
 
@@ -890,24 +1082,27 @@ async function waitForOkxActionPage(context, fallbackPage, timeoutMs = 30_000, p
     if (candidate) {
       seenUrls.add(candidate.url());
       walletLog(profileLabel, `inspecting OKX page: ${candidate.url() || "about:blank"}`);
-      const connectLocator = candidate.locator("text=Connect").first();
-      const confirmLocator = candidate.locator("text=Confirm").first();
+      const visibleActions = await getOkxVisibleActions(candidate);
 
-      const connectVisible = await connectLocator.isVisible().catch(() => false);
-      const confirmVisible = await confirmLocator.isVisible().catch(() => false);
-      const connectedVisible = await candidate.locator("text=Connected").first().isVisible().catch(() => false);
-
-      if (connectVisible) {
+      if (visibleActions.connectVisible) {
         walletLog(profileLabel, "OKX action page shows Connect");
       }
-      if (confirmVisible) {
+      if (visibleActions.confirmVisible) {
         walletLog(profileLabel, "OKX action page shows Confirm");
       }
-      if (connectedVisible) {
+      if (visibleActions.connectedVisible) {
         walletLog(profileLabel, "OKX action page shows Connected");
       }
+      if (visibleActions.signatureRequestVisible) {
+        walletLog(profileLabel, "OKX action page shows Signature request");
+      }
 
-      if (connectVisible || confirmVisible || connectedVisible) {
+      if (
+        visibleActions.connectVisible
+        || visibleActions.confirmVisible
+        || visibleActions.connectedVisible
+        || visibleActions.signatureRequestVisible
+      ) {
         return candidate;
       }
     }
@@ -959,6 +1154,7 @@ async function inspectOkxStage(context, fallbackPage, profileLabel) {
       connectVisible: false,
       confirmVisible: false,
       connectedVisible: false,
+      signatureRequestVisible: false,
     };
   }
 
@@ -967,10 +1163,11 @@ async function inspectOkxStage(context, fallbackPage, profileLabel) {
   const connectVisible = visibleActions.connectVisible;
   const confirmVisible = visibleActions.confirmVisible;
   const connectedVisible = visibleActions.connectedVisible;
+  const signatureRequestVisible = visibleActions.signatureRequestVisible;
 
   walletLog(
     profileLabel,
-    `OKX stage url=${url} connect=${connectVisible} confirm=${confirmVisible} connected=${connectedVisible}`,
+    `OKX stage url=${url} connect=${connectVisible} confirm=${confirmVisible} connected=${connectedVisible} signature=${signatureRequestVisible}`,
   );
 
   return {
@@ -979,6 +1176,7 @@ async function inspectOkxStage(context, fallbackPage, profileLabel) {
     connectVisible,
     confirmVisible,
     connectedVisible,
+    signatureRequestVisible,
   };
 }
 
@@ -1003,28 +1201,34 @@ async function waitForOkxStage(context, fallbackPage, profileLabel, timeoutMs, p
       connectVisible: lastStage.connectVisible,
       confirmVisible: lastStage.confirmVisible,
       connectedVisible: lastStage.connectedVisible,
+      signatureRequestVisible: lastStage.signatureRequestVisible,
     }) : "none"}`,
   );
 }
 
-async function waitForOptionalOkxStage(context, fallbackPage, profileLabel, description) {
-  const attempts = 3;
-  const intervalMs = 3_000;
+async function waitForOptionalOkxStage(
+  context,
+  fallbackPage,
+  profileLabel,
+  description,
+  timeoutMs = OKX_FOLLOW_UP_STAGE_TIMEOUT_MS,
+) {
+  const deadline = Date.now() + timeoutMs;
+  let attempt = 0;
 
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    walletLog(profileLabel, `${description}: follow-up check ${attempt}/${attempts}`);
+  while (Date.now() < deadline) {
+    attempt += 1;
+    walletLog(profileLabel, `${description}: follow-up check ${attempt}`);
     const stage = await inspectOkxStage(context, fallbackPage, profileLabel);
-    if (stage.connectedVisible || stage.connectVisible || stage.confirmVisible) {
+    if (stage.connectedVisible || stage.connectVisible || stage.confirmVisible || stage.signatureRequestVisible) {
       walletLog(profileLabel, `detected optional ${description}`);
       return stage;
     }
 
-    if (attempt < attempts) {
-      await delay(intervalMs);
-    }
+    await delay(1_500);
   }
 
-  walletLog(profileLabel, `no optional ${description} detected after ${attempts} checks`);
+  walletLog(profileLabel, `no optional ${description} detected within ${timeoutMs}ms`);
   return null;
 }
 
@@ -1067,6 +1271,40 @@ async function runOkxActionRound(context, currentPage, profileLabel, roundNumber
     };
   }
 
+  if (visibleActions.signatureRequestVisible) {
+    walletLog(profileLabel, `action round ${roundNumber}: signature request visible, waiting for Confirm button`);
+    const confirmStage = await waitForOkxStage(
+      context,
+      safePage,
+      profileLabel,
+      OKX_SIGNATURE_CONFIRM_TIMEOUT_MS,
+      (stage) => stage.connectedVisible || stage.confirmVisible,
+      "OKX signature confirm button",
+    );
+
+    const confirmedPage = confirmStage.page ?? safePage;
+    const refreshedActions = await getOkxVisibleActions(confirmedPage);
+
+    if (refreshedActions.connectedVisible) {
+      walletLog(profileLabel, `action round ${roundNumber}: signature request already completed`);
+      return {
+        page: confirmedPage,
+        actionTaken: false,
+        connectedVisible: true,
+      };
+    }
+
+    if (refreshedActions.confirmVisible && refreshedActions.confirmLocator) {
+      await clickLocator(refreshedActions.confirmLocator, `OKX confirm button (round ${roundNumber})`, profileLabel);
+      await shortPause(2_000);
+      return {
+        page: confirmedPage,
+        actionTaken: true,
+        connectedVisible: false,
+      };
+    }
+  }
+
   if (visibleActions.connectVisible && visibleActions.connectLocator) {
     await clickLocator(visibleActions.connectLocator, `OKX connect button (round ${roundNumber})`, profileLabel);
     await shortPause(2_000);
@@ -1092,6 +1330,12 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
   await page.bringToFront();
   await shortPause();
   walletLog(profileLabel, `Axis page URL before login: ${page.url()}`);
+
+  if (await waitForAxisConnectedWalletWithReloads(page, profileLabel)) {
+    walletLog(profileLabel, "Axis already shows connected wallet button, skipping login flow");
+    return;
+  }
+
   await clickByTextWithReloads(page, ["Log in", "Login"], "Axis log in button", 30_000, profileLabel);
   await shortPause(2_000);
 
@@ -1106,7 +1350,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
   walletLog(profileLabel, "clicking OKX Wallet provider");
   const popupPage = await captureOkxPopup(context, async () => {
     await providerLocator.click();
-  }, 30_000, profileLabel);
+  }, OKX_POPUP_DETECTION_TIMEOUT_MS, profileLabel);
   await shortPause(2_000);
 
   const preferredActionPage = popupPage ?? walletPage ?? findLatestOkxPage(context);
@@ -1116,7 +1360,12 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
     await shortPause();
   }
   walletLog(profileLabel, "waiting for OKX action page after choosing provider");
-  const actionPage = await waitForOkxActionPage(context, preferredActionPage, 30_000, profileLabel);
+  const actionPage = await waitForOkxActionPage(
+    context,
+    preferredActionPage,
+    OKX_ACTION_PAGE_TIMEOUT_MS,
+    profileLabel,
+  );
   await actionPage.bringToFront().catch(() => {});
   await shortPause();
 
@@ -1127,7 +1376,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
 
   let finalActionPage = actionPage;
 
-  for (let round = 1; round <= 2; round += 1) {
+  for (let round = 1; round <= MAX_OKX_ACTION_ROUNDS; round += 1) {
     const roundResult = await runOkxActionRound(context, finalActionPage, profileLabel, round);
     finalActionPage = roundResult.page ?? finalActionPage;
 
@@ -1141,7 +1390,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
       break;
     }
 
-    if (round === 2) {
+    if (round === MAX_OKX_ACTION_ROUNDS) {
       walletLog(profileLabel, "completed maximum popup action rounds, continue to cookie check");
       break;
     }
@@ -1162,12 +1411,14 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
     finalActionPage = followUpStage.page ?? finalActionPage;
   }
 
+  await shortPause(OKX_POST_ACTION_SETTLE_MS);
+
   if (!options.keepOpen && finalActionPage && !(await isPageClosed(finalActionPage))) {
     await finalActionPage.close().catch(() => {});
   }
 }
 
-async function processProfile(profile, options) {
+async function processProfile(profile, options, workerIndex = 0, workerCount = 1) {
   const result = {
     index: profile.index,
     profileId: profile.id,
@@ -1180,9 +1431,9 @@ async function processProfile(profile, options) {
     log(`[profile ${profile.index}] starting ${profile.name} (${profile.id})`);
 
     if (options.concurrency > 1) {
-      const startDelayMs = randomIntBetween(5_000, 15_000);
+      const { startDelayMs, slotStartMs, slotEndMs } = computeStaggeredStartDelay(workerIndex, workerCount);
       log(
-        `[profile ${profile.index}] concurrency=${options.concurrency}, waiting ${startDelayMs}ms before opening profile`,
+        `[profile ${profile.index}] worker=${workerIndex + 1}/${workerCount}, concurrency=${options.concurrency}, slot=${slotStartMs}-${slotEndMs}ms, waiting ${startDelayMs}ms before opening profile`,
       );
       await delay(startDelayMs);
     }
@@ -1204,17 +1455,27 @@ async function processProfile(profile, options) {
 
     if (!cookieResult) {
       const profileLabel = `profile ${profile.index}`;
-      log(`[profile ${profile.index}] cookies missing, starting wallet connect flow`);
-      const walletPage = await ensureOkxUnlocked(context, options, profileLabel);
-      if (walletPage && !walletPage.isClosed()) {
-        log(`[profile ${profile.index}] wallet unlocked, closing extension home tab`);
-        await walletPage.close().catch(() => {});
+      const axisAlreadyConnected = await waitForAxisConnectedWalletWithReloads(page, profileLabel);
+
+      if (axisAlreadyConnected) {
+        log(`[profile ${profile.index}] Axis already shows connected wallet button, skipping login flow`);
+      } else {
+        log(`[profile ${profile.index}] cookies missing, starting wallet connect flow`);
+        await withWalletFlowLock(profileLabel, async () => {
+          const walletPage = await ensureOkxUnlocked(context, options, profileLabel);
+          if (walletPage && !walletPage.isClosed()) {
+            log(`[profile ${profile.index}] wallet unlocked, closing extension home tab`);
+            await walletPage.close().catch(() => {});
+          }
+          log(`[profile ${profile.index}] wallet unlocked, returning to Axis tab`);
+          await page.bringToFront();
+          await shortPause();
+          await connectWalletOnAxis(page, context, null, options, profileLabel);
+        });
+        log(`[profile ${profile.index}] waiting for cookies after wallet connect`);
       }
-      log(`[profile ${profile.index}] wallet unlocked, returning to Axis tab`);
-      await page.bringToFront();
-      await shortPause();
-      await connectWalletOnAxis(page, context, null, options, profileLabel);
-      log(`[profile ${profile.index}] waiting for cookies after wallet connect`);
+
+      log(`[profile ${profile.index}] waiting for cookies on Axis page`);
       cookieResult = await waitForCookiesWithReloads(
         context,
         page,
@@ -1267,8 +1528,9 @@ async function processProfile(profile, options) {
 async function runProfiles(profiles, options, onResult) {
   const results = new Array(profiles.length);
   let nextCursor = 0;
+  const workerCount = Math.min(options.concurrency, profiles.length);
 
-  async function worker() {
+  async function worker(workerIndex) {
     while (true) {
       const currentIndex = nextCursor;
       nextCursor += 1;
@@ -1277,27 +1539,47 @@ async function runProfiles(profiles, options, onResult) {
         return;
       }
 
-      const result = await processProfile(profiles[currentIndex], options);
+      const result = await processProfile(profiles[currentIndex], options, workerIndex, workerCount);
       results[currentIndex] = result;
       await onResult(results.filter(Boolean));
     }
   }
 
-  const workerCount = Math.min(options.concurrency, profiles.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  await Promise.all(Array.from({ length: workerCount }, (_, workerIndex) => worker(workerIndex)));
   return results;
 }
 
 async function main() {
   const parsedOptions = parseArgs(process.argv.slice(2));
   const options = await promptForMissingOptions(parsedOptions);
-  const txtOutputPath = resolveTxtOutputPath(options.output, options.txtOutput);
-  const errorOutputPath = resolveErrorOutputPath(options.output, options.errorOutput);
+  const runTimestamp = formatRunTimestamp();
+  const runOutputPaths = buildRunOutputPaths(
+    options.output,
+    options.txtOutput,
+    options.errorOutput,
+    runTimestamp,
+  );
+  const { runDirPath, outputPath, txtOutputPath, errorOutputPath } = runOutputPaths;
+  const logFilePath = join(runDirPath, "axis-cookies.log");
+
+  options.output = outputPath;
+  options.txtOutput = txtOutputPath;
+  options.errorOutput = errorOutputPath;
+
+  await mkdir(runDirPath, { recursive: true });
+  configureLogFile(logFilePath);
+
   log(
     options.retryErrorsFrom
       ? `[init] retrying failed profiles from ${resolveOutputPath(options.retryErrorsFrom)} with concurrency ${options.concurrency}`
       : `[init] loading profiles ${options.startIndex}-${options.startIndex + options.limit - 1} from ${options.apiBase} with concurrency ${options.concurrency}`,
   );
+  log(`[init] run timestamp ${runTimestamp}`);
+  log(`[init] output folder: ${runDirPath}`);
+  log(`[init] output JSON: ${resolveOutputPath(options.output)}`);
+  log(`[init] output TXT: ${resolveOutputPath(txtOutputPath)}`);
+  log(`[init] output errors JSON: ${resolveOutputPath(errorOutputPath)}`);
+  log(`[init] output log: ${resolveOutputPath(logFilePath)}`);
 
   const profiles = await selectProfiles(options);
   if (profiles.length === 0) {
@@ -1319,10 +1601,11 @@ async function main() {
   log(`[done] wrote ${results.length} results to ${resolveOutputPath(options.output)}`);
   log(`[done] wrote ${results.filter((result) => result.status === "success").length} cookie lines to ${resolveOutputPath(txtOutputPath)}`);
   log(`[done] wrote ${results.filter((result) => result.status === "error").length} failed profiles to ${resolveOutputPath(errorOutputPath)}`);
+  await flushLogs();
 }
 
 main().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`Fatal: ${message}\n`);
+  log(`Fatal: ${message}`);
   process.exitCode = 1;
 });
