@@ -1,0 +1,1420 @@
+[
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 3,
+    "pagesVisited": 0,
+    "profileId": "2a08642c-b2d3-429d-b215-6224b8d8844f",
+    "profileName": "P-20250214-0003",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 4,
+    "pagesVisited": 0,
+    "profileId": "5d366589-e3fc-44a7-909f-e596069b6e98",
+    "profileName": "P-20250214-0004",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 5,
+    "pagesVisited": 0,
+    "profileId": "a0bd7f1a-9875-4d7b-a1a9-141f62e70776",
+    "profileName": "P-20250214-0005",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 6,
+    "pagesVisited": 0,
+    "profileId": "f97c75a8-86f5-4a4e-aa39-139e8251afb8",
+    "profileName": "P-20250214-0006",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+    "index": 7,
+    "pagesVisited": 1,
+    "profileId": "42ed11df-0cd8-4354-b619-0122aa5c31a0",
+    "profileName": "P-20250214-0007",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_tab_missing",
+        "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+        "pageNumber": 1,
+        "taskId": "439166",
+        "taskName": "Rearrange Three Items",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 8,
+    "pagesVisited": 0,
+    "profileId": "ac3f7ab9-2ef5-4576-b3ba-37cbcb06fa70",
+    "profileName": "P-20250214-0008",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 9,
+    "pagesVisited": 0,
+    "profileId": "adf2b85d-cb82-4667-a4d4-de95a5ddb397",
+    "profileName": "P-20250214-0009",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 10,
+    "pagesVisited": 0,
+    "profileId": "b566fc92-d332-458b-a63a-a243815b5686",
+    "profileName": "P-20250214-0010",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 11,
+    "pagesVisited": 0,
+    "profileId": "694fe4a8-beb4-4cf0-8b9f-39d5abdeaee9",
+    "profileName": "P-20250214-0011",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 12,
+    "pagesVisited": 0,
+    "profileId": "1d7a62b0-7157-48d1-b40f-27a677f62032",
+    "profileName": "P-20250214-0012",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+    "index": 13,
+    "pagesVisited": 1,
+    "profileId": "5ea0a741-51f7-4c31-b9fd-97a6687d378d",
+    "profileName": "P-20250214-0013",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 2,
+        "errorCode": "history_tab_missing",
+        "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+        "pageNumber": 1,
+        "taskId": "439275",
+        "taskName": "Rearrange Three Items",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 14,
+    "pagesVisited": 0,
+    "profileId": "82e8cc32-b441-4ebd-a783-fb9f6f287bde",
+    "profileName": "P-20250214-0014",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 15,
+    "pagesVisited": 0,
+    "profileId": "00e7a50a-d6cc-44a3-a3e1-b4f18221984a",
+    "profileName": "P-20250214-0015",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 16,
+    "pagesVisited": 0,
+    "profileId": "bcd89d2b-ce86-41b3-a01b-b81e9eddc462",
+    "profileName": "P-20250214-0016",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 17,
+    "pagesVisited": 0,
+    "profileId": "be46e4a8-7888-4038-8c08-b24e3fcb3343",
+    "profileName": "P-20250214-0017",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 19,
+    "pagesVisited": 0,
+    "profileId": "c7eeed93-74f4-4332-91c2-9a7b94e8e36f",
+    "profileName": "P-20250214-0019",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 21,
+    "pagesVisited": 0,
+    "profileId": "cc61b685-d893-478b-85d7-19ba49b2f2b6",
+    "profileName": "P-20250214-0021",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 22,
+    "pagesVisited": 0,
+    "profileId": "1c99c390-19d2-471a-9018-fb9f66343cda",
+    "profileName": "P-20250214-0022",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 23,
+    "pagesVisited": 1,
+    "profileId": "00195eab-a613-418a-97bf-4c03dccf70e9",
+    "profileName": "P-20250214-0023",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_table_missing",
+        "errorMessage": "History table did not load after opening the Portfolio history tab.",
+        "pageNumber": 1,
+        "taskId": "439588",
+        "taskName": "Rearrange Three Items",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 24,
+    "pagesVisited": 0,
+    "profileId": "497dd743-6568-4ad8-847f-68cff49696e7",
+    "profileName": "P-20250214-0024",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 25,
+    "pagesVisited": 0,
+    "profileId": "9115b490-8c9c-4141-813f-84d702117702",
+    "profileName": "P-20250214-0025",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 26,
+    "pagesVisited": 0,
+    "profileId": "5cdf5b4d-b51c-42e7-bc61-ca637467c35a",
+    "profileName": "P-20250214-0026",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 27,
+    "pagesVisited": 0,
+    "profileId": "7cb874e4-c675-4f8c-9756-b6f1df42f129",
+    "profileName": "P-20250214-0027",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 28,
+    "pagesVisited": 1,
+    "profileId": "055ea636-cc3c-46c0-9996-e28e8c1f4b1e",
+    "profileName": "P-20250214-0028",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_tab_missing",
+        "errorMessage": "History tab was not visible on the Portfolio page.",
+        "pageNumber": 1,
+        "taskId": "439720",
+        "taskName": "Rearrange Three Items",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+    "index": 29,
+    "pagesVisited": 0,
+    "profileId": "2cac52aa-6b2b-43ac-a2ff-08cf25eddcac",
+    "profileName": "P-20250214-0029",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 30,
+    "pagesVisited": 0,
+    "profileId": "8c97e72f-a8ea-464d-8fca-5adbda297639",
+    "profileName": "P-20250214-0030",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 31,
+    "pagesVisited": 0,
+    "profileId": "728ab082-a180-4b76-b63c-7c2ca3de3f85",
+    "profileName": "P-20250214-0031",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 32,
+    "pagesVisited": 0,
+    "profileId": "842f83f4-87ef-428b-ad02-78d4cb7df59a",
+    "profileName": "P-20250214-0032",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 34,
+    "pagesVisited": 0,
+    "profileId": "f24d3334-c5e7-4881-aa4a-ebfbebef00b9",
+    "profileName": "P-20250214-0034",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 35,
+    "pagesVisited": 0,
+    "profileId": "facd3607-dfdf-408f-8087-a43829d17211",
+    "profileName": "P-20250214-0035",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 36,
+    "pagesVisited": 0,
+    "profileId": "7d66a7c1-28db-4510-89f2-26e8b9770e24",
+    "profileName": "P-20250214-0036",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 37,
+    "pagesVisited": 1,
+    "profileId": "f3a4491c-e1e7-4015-a2f3-5abc5e98edb2",
+    "profileName": "P-20250214-0037",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_tab_missing",
+        "errorMessage": "History tab was not visible on the Portfolio page.",
+        "pageNumber": 1,
+        "taskId": "439576",
+        "taskName": "Put Both Items inside the Dustpan",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 38,
+    "pagesVisited": 0,
+    "profileId": "c3b74073-f95b-4749-9f43-24be38d43358",
+    "profileName": "P-20250214-0038",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 39,
+    "pagesVisited": 0,
+    "profileId": "1eb01db6-cd04-4b50-bf2d-2ae26ccdf834",
+    "profileName": "P-20250214-0039",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 40,
+    "pagesVisited": 0,
+    "profileId": "2ee698ea-dd9b-4f2c-a1ef-28390fd0b990",
+    "profileName": "P-20250214-0040",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 41,
+    "pagesVisited": 0,
+    "profileId": "881fae0b-c094-432c-beca-b7806f3d4d44",
+    "profileName": "P-20250214-0041",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 42,
+    "pagesVisited": 0,
+    "profileId": "c50a39fa-1a90-489f-84e3-55eb365a0eca",
+    "profileName": "P-20250214-0042",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 43,
+    "pagesVisited": 0,
+    "profileId": "e562b413-489c-46b6-8f1d-0eae28807f54",
+    "profileName": "P-20250214-0043",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+    "index": 44,
+    "pagesVisited": 0,
+    "profileId": "f8dfa649-0425-4a93-bcc1-008743954951",
+    "profileName": "P-20250214-0044",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 45,
+    "pagesVisited": 0,
+    "profileId": "e7d0e0a4-c53c-4043-9d65-bb0025da7f4f",
+    "profileName": "P-20250214-0045",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 46,
+    "pagesVisited": 0,
+    "profileId": "28c1d42d-598b-49a6-92af-f6c960e134ae",
+    "profileName": "P-20250214-0046",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 47,
+    "pagesVisited": 0,
+    "profileId": "931ac839-973a-4741-9e8d-71d3d911da30",
+    "profileName": "P-20250214-0047",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 48,
+    "pagesVisited": 0,
+    "profileId": "a6f84451-5008-48a6-827b-b55049a91086",
+    "profileName": "P-20250214-0048",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 49,
+    "pagesVisited": 0,
+    "profileId": "560641c0-8710-437a-9d9d-9e97d3d63aee",
+    "profileName": "P-20250214-0049",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 50,
+    "pagesVisited": 0,
+    "profileId": "550bd36f-662a-4e53-b06d-8169dc7be8db",
+    "profileName": "P-20250214-0050",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 52,
+    "pagesVisited": 0,
+    "profileId": "6c2b964f-bd52-401f-87bb-f4dfb998b595",
+    "profileName": "P-20250214-0052",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 53,
+    "pagesVisited": 0,
+    "profileId": "a003a81c-dbee-4f76-996a-2fafa9208353",
+    "profileName": "P-20250214-0053",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 54,
+    "pagesVisited": 0,
+    "profileId": "c8375fed-8ace-435f-96e9-0de71bd25726",
+    "profileName": "P-20250214-0054",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 55,
+    "pagesVisited": 0,
+    "profileId": "fa9adca8-4ef3-4154-8948-85a9bb0c2bd9",
+    "profileName": "P-20250214-0055",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 56,
+    "pagesVisited": 0,
+    "profileId": "70292f9c-f689-4928-b6a9-486bd1e3959c",
+    "profileName": "P-20250214-0056",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 58,
+    "pagesVisited": 0,
+    "profileId": "d2c3e4d0-ee28-4263-b269-76526b5f3c13",
+    "profileName": "P-20250214-0058",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 59,
+    "pagesVisited": 0,
+    "profileId": "cfc3758f-920a-4402-baaa-60a7c2bb2cc0",
+    "profileName": "P-20250214-0059",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 60,
+    "pagesVisited": 0,
+    "profileId": "b8019de9-1898-4ce5-bee0-674862b913e0",
+    "profileName": "P-20250214-0060",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 61,
+    "pagesVisited": 0,
+    "profileId": "a1e58e0b-023e-496f-b121-485acb43dc43",
+    "profileName": "P-20250214-0061",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 62,
+    "pagesVisited": 0,
+    "profileId": "367f3141-de5a-4ece-8039-7325a3414479",
+    "profileName": "P-20250214-0062",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 63,
+    "pagesVisited": 0,
+    "profileId": "8abfe790-0e1e-4026-9e7a-4845b6ca7767",
+    "profileName": "P-20250214-0063",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 64,
+    "pagesVisited": 1,
+    "profileId": "b9d38c35-84c9-45bc-87a8-92796e2b7ade",
+    "profileName": "P-20250214-0064",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 2,
+        "errorCode": "history_tab_missing",
+        "errorMessage": "History tab was not visible on the Portfolio page.",
+        "pageNumber": 1,
+        "taskId": "434775",
+        "taskName": "Put the Ballet Flat beside the Dustpan",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 65,
+    "pagesVisited": 0,
+    "profileId": "bba9326d-a607-45a5-97ad-82939eea91ee",
+    "profileName": "P-20250214-0065",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+    "index": 66,
+    "pagesVisited": 0,
+    "profileId": "b70aedbe-03fe-4426-91d9-d9be3761034a",
+    "profileName": "P-20250214-0066",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 67,
+    "pagesVisited": 0,
+    "profileId": "40cc49ba-7a8a-42ae-8399-a6d6d1e572de",
+    "profileName": "P-20250214-0067",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 68,
+    "pagesVisited": 0,
+    "profileId": "f8638016-d4ad-4bd4-8ddb-c3d519bd9dd4",
+    "profileName": "P-20250214-0068",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 69,
+    "pagesVisited": 0,
+    "profileId": "beb14ef1-9c42-44a0-a68a-8a90e5112989",
+    "profileName": "P-20250214-0069",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 70,
+    "pagesVisited": 0,
+    "profileId": "10f576eb-86f5-49bb-b2d0-e010171aee66",
+    "profileName": "P-20250214-0070",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 71,
+    "pagesVisited": 0,
+    "profileId": "14cae881-3388-46f8-932b-0d7e62ebc811",
+    "profileName": "P-20250214-0071",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 72,
+    "pagesVisited": 0,
+    "profileId": "7f01e0f0-6be8-49bf-bf0f-cfb610c09fe9",
+    "profileName": "P-20250214-0072",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 73,
+    "pagesVisited": 1,
+    "profileId": "75043a07-32b1-420a-880a-43f2e17f807a",
+    "profileName": "P-20250214-0073",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_tab_missing",
+        "errorMessage": "History tab was not visible on the Portfolio page.",
+        "pageNumber": 1,
+        "taskId": "434467",
+        "taskName": "Put the Green Cube into the Dustpan",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 74,
+    "pagesVisited": 0,
+    "profileId": "3a00faf1-6018-4321-85d2-3367d0a2ef63",
+    "profileName": "P-20250214-0074",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "Points tab was not visible while recovering History 429 (retry 1/5).",
+    "index": 75,
+    "pagesVisited": 0,
+    "profileId": "74eefcb1-39fe-4266-8b25-235898714427",
+    "profileName": "P-20250214-0075",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 76,
+    "pagesVisited": 0,
+    "profileId": "ecf13168-0169-438d-9f14-6f831e107d54",
+    "profileName": "P-20250214-0076",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 77,
+    "pagesVisited": 0,
+    "profileId": "19a2f623-7079-442d-bfd6-371de68ad30e",
+    "profileName": "P-20250214-0077",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 79,
+    "pagesVisited": 0,
+    "profileId": "61710629-b427-4b2d-9cff-0630ef2ed1ed",
+    "profileName": "P-20250214-0079",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 80,
+    "pagesVisited": 0,
+    "profileId": "6f106731-3495-4845-9c68-7360c55e7539",
+    "profileName": "P-20250214-0080",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 81,
+    "pagesVisited": 0,
+    "profileId": "6bdcf24d-38c4-400a-aee7-4816b66ecb1c",
+    "profileName": "P-20250214-0081",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 82,
+    "pagesVisited": 0,
+    "profileId": "88aa13d2-a470-40cf-8dfa-2b2fb73fe9ab",
+    "profileName": "P-20250214-0082",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 83,
+    "pagesVisited": 1,
+    "profileId": "c17e803c-4541-452b-80ea-6d0c50d5894b",
+    "profileName": "P-20250214-0083",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_table_missing",
+        "errorMessage": "History table did not load after opening the Portfolio history tab.",
+        "pageNumber": 1,
+        "taskId": "463316",
+        "taskName": "Put the Wooden Cube in the Bowl",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 84,
+    "pagesVisited": 0,
+    "profileId": "f0db2a91-0faf-42ae-9bbe-aaf812c1cf11",
+    "profileName": "P-20250214-0084",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 85,
+    "pagesVisited": 0,
+    "profileId": "3541b72f-ef9d-4f90-a6bd-99276cae9e0e",
+    "profileName": "P-20250214-0085",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 86,
+    "pagesVisited": 0,
+    "profileId": "fc80757c-f133-43ca-8603-5f0673d14d36",
+    "profileName": "P-20250214-0086",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_rate_limited",
+    "errorMessage": "Axis History request failed with status code 429.",
+    "index": 87,
+    "pagesVisited": 1,
+    "profileId": "f1d9844b-5032-41d2-9fae-f262232a0fbe",
+    "profileName": "P-20250214-0087",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "463406",
+        "taskName": "Put the Wooden Cube in the Bowl",
+        "txHash": "0x89e1...6012"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "463206",
+        "taskName": "Put the Cup in the Basket",
+        "txHash": "0xc74f...1f0c"
+      },
+      {
+        "action": "signed",
+        "attempts": 2,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "466129",
+        "taskName": "Put the Blue Block beside the Wooden Cube",
+        "txHash": "0xb46c...525c"
+      },
+      {
+        "action": "signed",
+        "attempts": 2,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "463660",
+        "taskName": "Put the Apple beside the Blue Block",
+        "txHash": "0x5cc9...9cc8"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "462296",
+        "taskName": "Put the Brush beside the Basket",
+        "txHash": "0x34ac...caac"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "461934",
+        "taskName": "Put the Brush on the Top of the Tissue Box",
+        "txHash": "0x1750...b65c"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "461574",
+        "taskName": "Put the Wooden Cube in the Bowl",
+        "txHash": "0x188d...788d"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "461472",
+        "taskName": "Put the Wooden Cube in the Bowl",
+        "txHash": "0x82b4...d020"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "461273",
+        "taskName": "Put the Wooden Cube in the Bowl",
+        "txHash": "0x9280...4ef8"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "440594",
+        "taskName": "Put the Banana on the Triangle Notepad",
+        "txHash": "0xa090...8d3d"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "436130",
+        "taskName": "Put the Banana in the Bowl",
+        "txHash": "0x08c6...9d22"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "436085",
+        "taskName": "Put the Bowl beside the Triangle Notepad",
+        "txHash": "0x605f...5ded"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "436045",
+        "taskName": "Rearrange Three Items",
+        "txHash": "0x2499...fc8b"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "436005",
+        "taskName": "Put Both Items inside the Dustpan",
+        "txHash": "0x6103...bae7"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "434469",
+        "taskName": "Put the Sweet Potato into the Dustpan",
+        "txHash": "0x9cbf...93d3"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "432430",
+        "taskName": "Put the Ballet Flat beside the Dustpan",
+        "txHash": "0x1af4...6c3a"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "431681",
+        "taskName": "Put the Sweet Potato beside the Green Cube",
+        "txHash": "0xe208...b53d"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "431577",
+        "taskName": "Put the Green Cube into the Dustpan",
+        "txHash": "0x9aa5...b7fd"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "347818",
+        "taskName": "Pick up and Hold the Bowl in the Air 4",
+        "txHash": "0xd10c...8e2a"
+      },
+      {
+        "action": "signed",
+        "attempts": 1,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "347137",
+        "taskName": "Put the Bowl on the Plate 3",
+        "txHash": "0x5339...c891"
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 88,
+    "pagesVisited": 0,
+    "profileId": "2be30c47-44dd-4015-9148-dd843ad5bcbf",
+    "profileName": "P-20250214-0088",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 89,
+    "pagesVisited": 1,
+    "profileId": "c1372287-6804-48b2-b3f1-c3cdfef46780",
+    "profileName": "P-20250214-0089",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "already-signed",
+        "attempts": 0,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "466154",
+        "taskName": "Put the Blue Block beside the Wooden Cube",
+        "txHash": "44e0b2...0c0c"
+      },
+      {
+        "action": "already-signed",
+        "attempts": 0,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "463706",
+        "taskName": "Put the Apple beside the Blue Block",
+        "txHash": "0edc50...86d3"
+      },
+      {
+        "action": "already-signed",
+        "attempts": 0,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "463356",
+        "taskName": "Put the Cup in the Basket",
+        "txHash": "a0bf18...780f"
+      },
+      {
+        "action": "already-signed",
+        "attempts": 0,
+        "errorCode": null,
+        "errorMessage": null,
+        "pageNumber": 1,
+        "taskId": "462372",
+        "taskName": "Put the Brush beside the Basket",
+        "txHash": "77fb80...3eef"
+      },
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_table_missing",
+        "errorMessage": "History table did not load after opening the Portfolio history tab.",
+        "pageNumber": 1,
+        "taskId": "461636",
+        "taskName": "Put the Wooden Cube in the Bowl",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 90,
+    "pagesVisited": 0,
+    "profileId": "d9800394-ec10-4aed-9d97-2705a32fac1a",
+    "profileName": "P-20250214-0090",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 91,
+    "pagesVisited": 0,
+    "profileId": "c6e13c1e-c5d2-4208-b3b9-90c4663f717c",
+    "profileName": "P-20250214-0091",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 92,
+    "pagesVisited": 0,
+    "profileId": "140ca7b4-61f8-49e2-917e-f69fe95411d3",
+    "profileName": "P-20250214-0092",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 93,
+    "pagesVisited": 0,
+    "profileId": "2a75d2bc-921c-47a7-bda6-034c8ea86543",
+    "profileName": "P-20250214-0093",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 94,
+    "pagesVisited": 0,
+    "profileId": "c1a142f5-c8fb-4eda-a034-10706d8424fe",
+    "profileName": "P-20250214-0094",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 95,
+    "pagesVisited": 0,
+    "profileId": "e2a0ac21-6792-43bf-94fa-962f773614bb",
+    "profileName": "P-20250214-0095",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 96,
+    "pagesVisited": 0,
+    "profileId": "b18209ff-0fad-48c1-aaa8-5f8cbedcff84",
+    "profileName": "P-20250214-0096",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 97,
+    "pagesVisited": 0,
+    "profileId": "516ad115-be58-474e-9278-70a6c38072b4",
+    "profileName": "P-20250214-0097",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 98,
+    "pagesVisited": 1,
+    "profileId": "40c27049-5b67-4385-b34b-61d44ab413d8",
+    "profileName": "P-20250214-0098",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_table_missing",
+        "errorMessage": "History table did not load after opening the Portfolio history tab.",
+        "pageNumber": 1,
+        "taskId": "466231",
+        "taskName": "Put the Blue Block beside the Wooden Cube",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 99,
+    "pagesVisited": 0,
+    "profileId": "5e1a58b9-d343-45fd-b519-47d47ae223f7",
+    "profileName": "P-20250214-0099",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 101,
+    "pagesVisited": 0,
+    "profileId": "35abe8d4-3730-45b8-8723-b6dacff3e115",
+    "profileName": "P-20250214-0101",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 102,
+    "pagesVisited": 0,
+    "profileId": "e19167d5-dcc4-4026-ad29-de8a0bbf0237",
+    "profileName": "P-20250214-0102",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_table_missing",
+    "errorMessage": "History table did not load after opening the Portfolio history tab.",
+    "index": 103,
+    "pagesVisited": 1,
+    "profileId": "a6e780f7-d791-4f69-929e-7049a44f5b38",
+    "profileName": "P-20250214-0103",
+    "status": "partial",
+    "tasks": [
+      {
+        "action": "failed",
+        "attempts": 1,
+        "errorCode": "history_table_missing",
+        "errorMessage": "History table did not load after opening the Portfolio history tab.",
+        "pageNumber": 1,
+        "taskId": "466274",
+        "taskName": "Put the Blue Block beside the Wooden Cube",
+        "txHash": null
+      }
+    ],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 105,
+    "pagesVisited": 0,
+    "profileId": "5077c556-fb97-4c81-93e2-36bd9f22fe6e",
+    "profileName": "P-20250214-0105",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  },
+  {
+    "errorCode": "history_tab_missing",
+    "errorMessage": "History tab was not visible on the Portfolio page.",
+    "index": 107,
+    "pagesVisited": 0,
+    "profileId": "33a114c0-50cc-491b-a3c2-f87ce3e3db1a",
+    "profileName": "P-20250214-0107",
+    "status": "error",
+    "tasks": [],
+    "retriedAt": "2026-08-07T08:11:18.837Z"
+  }
+]

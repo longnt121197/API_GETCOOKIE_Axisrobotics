@@ -1,0 +1,4 @@
+interface:
+  display_name: "Axis Cookies Maintainer"
+  short_description: "Help with Axis cookies repo tasks"
+  default_prompt: "Use $axis-cookies-maintainer to inspect, run, debug, or extend the Axis Robotics cookie batch utility."

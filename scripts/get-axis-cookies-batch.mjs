@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
 import readline from "node:readline";
+import { loadEnvConfig } from "./env-config.mjs";
 
 // Axis auth is only considered valid when all three cookies are present.
 const REQUIRED_COOKIE_NAMES = [
@@ -11,7 +12,14 @@ const REQUIRED_COOKIE_NAMES = [
   "privy-token",
   "axis_session",
 ];
-const OPTIONAL_COOKIE_NAMES = [];
+// These HttpOnly cookies belong to privy.axisrobotics.ai, so they are not
+// returned by context.cookies(hubUrl). Include them in exports when present so
+// the CSV can be used with POST /api/v1/sessions.
+const PRIVY_REQUEST_COOKIE_NAMES = [
+  "privy-access-token",
+  "privy-refresh-token",
+];
+const OPTIONAL_COOKIE_NAMES = [...PRIVY_REQUEST_COOKIE_NAMES];
 const RELEVANT_COOKIE_NAMES = [
   ...REQUIRED_COOKIE_NAMES,
   ...OPTIONAL_COOKIE_NAMES,
@@ -19,12 +27,12 @@ const RELEVANT_COOKIE_NAMES = [
 const AXIS_WALLET_ADDRESS_PATTERN = /0x[a-fA-F0-9]{4,}\.\.\.[a-fA-F0-9]{4,}/;
 const AXIS_DISCONNECT_LABELS = ["Log out", "Logout", "Disconnect", "Disconnect Wallet"];
 
-const OKX_EXTENSION_ORIGIN = "chrome-extension://oaonnfepgafchfeggefgljggcbeejddn";
-const OKX_EXTENSION_HOME_URL = `${OKX_EXTENSION_ORIGIN}/home.html#/unlock`;
+const DEFAULT_OKX_EXTENSION_ID = "mcohilncbfahbmgdjkbpemcciiolgcge";
+const OKX_EXTENSION_ID_PATTERN = /^[a-p]{32}$/i;
 const OKX_POPUP_DETECTION_TIMEOUT_MS = 60_000;
 const OKX_ACTION_PAGE_TIMEOUT_MS = 60_000;
 const OKX_PROVIDER_RESULT_TIMEOUT_MS = 25_000;
-const OKX_FOLLOW_UP_STAGE_TIMEOUT_MS = 60_000;
+const OKX_FOLLOW_UP_STAGE_TIMEOUT_MS = 15_000;
 const OKX_SIGNATURE_CONFIRM_TIMEOUT_MS = 45_000;
 const OKX_POST_ACTION_SETTLE_MS = 5_000;
 const MAX_OKX_ACTION_ROUNDS = 3;
@@ -32,15 +40,16 @@ const MAX_OKX_ACTION_ROUNDS = 3;
 // the whole Axis connect cycle, and only after that keep waiting/reloading for
 // the final auth cookie set.
 const MAX_AXIS_OKX_PROVIDER_ATTEMPTS = 3;
-const MAX_AXIS_CONNECT_FLOW_ATTEMPTS = 2;
+const MAX_AXIS_CONNECT_FLOW_ATTEMPTS = 3;
 const AXIS_WALLET_CHOOSER_TIMEOUT_MS = 10_000;
 const AXIS_WALLET_CHOOSER_RELOAD_ATTEMPTS = 3;
 const AXIS_LOGIN_PAGE_READY_TIMEOUT_MS = 15_000;
-const AXIS_COOKIE_RELOAD_ATTEMPTS = 2;
+const AXIS_COOKIE_RELOAD_ATTEMPTS = 3;
 
 const DEFAULTS = {
   apiBase: "http://127.0.0.1:19995",
   concurrency: 1,
+  cookieCsvOutput: "",
   endIndex: 200,
   errorOutput: "",
   limit: 200,
@@ -48,46 +57,66 @@ const DEFAULTS = {
   perPage: 100,
   sort: 2,
   startIndex: 1,
-  targetUrl: "https://hub.axisrobotics.ai/?tab=hub",
+  targetUrl: "https://hub.axisrobotics.ai/login",
   timeoutMs: 180_000,
   pollIntervalMs: 1_500,
 };
 
 function parseArgs(argv) {
+  const hasEnvLimit = hasEnvValue("AXIS_LIMIT");
+  const hasEnvRange = hasEnvValue("AXIS_START_INDEX") || hasEnvValue("AXIS_END_INDEX");
+  let hasCliLimit = false;
+  let hasCliRange = false;
+
   const options = {
-    apiBase: DEFAULTS.apiBase,
-    clearRequiredCookies: false,
-    concurrency: DEFAULTS.concurrency,
-    disconnectWallet: false,
-    endIndex: DEFAULTS.endIndex,
-    errorOutput: DEFAULTS.errorOutput,
-    getCookieOnly: false,
-    hasExplicitRange: false,
-    hasExplicitLimit: false,
-    interactive: argv.length === 0,
-    keepOpen: false,
-    limit: DEFAULTS.limit,
+    apiBase: getEnvString("AXIS_API_BASE", DEFAULTS.apiBase).replace(/\/$/, ""),
+    clearRequiredCookies: getEnvBoolean("AXIS_CLEAR_REQUIRED_COOKIES", false),
+    concurrency: getEnvPositiveInteger("AXIS_CONCURRENCY", DEFAULTS.concurrency),
+    cookieCsvOutput: getEnvString("AXIS_COOKIE_CSV_OUTPUT", DEFAULTS.cookieCsvOutput),
+    disconnectWallet: getEnvBoolean("AXIS_DISCONNECT_WALLET", false),
+    endIndex: getEnvPositiveInteger("AXIS_END_INDEX", DEFAULTS.endIndex),
+    errorOutput: getEnvString("AXIS_ERROR_OUTPUT", DEFAULTS.errorOutput),
+    envFile: "",
+    exportWalletAddresses: getEnvBoolean("AXIS_EXPORT_WALLET_ADDRESSES", false),
+    getCookieOnly: getEnvBoolean("AXIS_GET_COOKIE_ONLY", false),
+    hasExplicitRange: hasEnvRange,
+    hasExplicitLimit: hasEnvLimit,
+    interactive: getEnvBoolean("AXIS_INTERACTIVE", argv.length === 0),
+    keepOpen: getEnvBoolean("AXIS_KEEP_OPEN", false),
+    limit: getEnvPositiveInteger("AXIS_LIMIT", DEFAULTS.limit),
+    okxExtensionId: normalizeOkxExtensionId(process.env.OKX_EXTENSION_ID ?? DEFAULT_OKX_EXTENSION_ID),
     okxPassword: process.env.OKX_PASSWORD ?? "",
     okxPasswordPrompt: null,
-    output: DEFAULTS.output,
-    retryErrorsFrom: "",
-    sort: DEFAULTS.sort,
-    startIndex: DEFAULTS.startIndex,
-    targetUrl: DEFAULTS.targetUrl,
-    txtOutput: "",
-    timeoutMs: DEFAULTS.timeoutMs,
+    openWalletExport: getEnvBoolean("AXIS_OPEN_WALLET_EXPORT", false),
+    output: getEnvString("AXIS_OUTPUT", DEFAULTS.output),
+    retryErrorsFrom: getEnvString("AXIS_RETRY_ERRORS_FROM", ""),
+    skipEnvFile: false,
+    sort: getEnvInteger("AXIS_SORT", DEFAULTS.sort),
+    startIndex: getEnvPositiveInteger("AXIS_START_INDEX", DEFAULTS.startIndex),
+    targetUrl: getEnvString("AXIS_TARGET_URL", DEFAULTS.targetUrl),
+    txtOutput: getEnvString("AXIS_TXT_OUTPUT", ""),
+    timeoutMs: getEnvPositiveInteger("AXIS_TIMEOUT_MS", DEFAULTS.timeoutMs),
+    walletAddressCsvOutput: getEnvString("AXIS_WALLET_ADDRESS_CSV_OUTPUT", ""),
   };
+
+  if (options.retryErrorsFrom) {
+    options.interactive = false;
+  }
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
 
     switch (arg) {
       case "--limit":
+        hasCliLimit = true;
         options.hasExplicitLimit = true;
         options.limit = parsePositiveInteger(argv[++index], "--limit");
         break;
       case "--concurrency":
         options.concurrency = parsePositiveInteger(argv[++index], "--concurrency");
+        break;
+      case "--cookie-csv-output":
+        options.cookieCsvOutput = requireValue(argv[++index], "--cookie-csv-output");
         break;
       case "--clear-required-cookies":
         options.clearRequiredCookies = true;
@@ -98,14 +127,22 @@ function parseArgs(argv) {
       case "--error-output":
         options.errorOutput = requireValue(argv[++index], "--error-output");
         break;
+      case "--export-wallet-addresses":
+        options.exportWalletAddresses = true;
+        break;
       case "--get-cookie-only":
         options.getCookieOnly = true;
         break;
+      case "--open-wallet-export":
+        options.openWalletExport = true;
+        break;
       case "--start-index":
+        hasCliRange = true;
         options.hasExplicitRange = true;
         options.startIndex = parsePositiveInteger(argv[++index], "--start-index");
         break;
       case "--end-index":
+        hasCliRange = true;
         options.hasExplicitRange = true;
         options.endIndex = parsePositiveInteger(argv[++index], "--end-index");
         break;
@@ -121,11 +158,20 @@ function parseArgs(argv) {
       case "--txt-output":
         options.txtOutput = requireValue(argv[++index], "--txt-output");
         break;
+      case "--wallet-address-csv-output":
+        options.walletAddressCsvOutput = requireValue(argv[++index], "--wallet-address-csv-output");
+        break;
       case "--target-url":
         options.targetUrl = requireValue(argv[++index], "--target-url");
         break;
       case "--api-base":
         options.apiBase = requireValue(argv[++index], "--api-base").replace(/\/$/, "");
+        break;
+      case "--env-file":
+        options.envFile = requireValue(argv[++index], "--env-file");
+        break;
+      case "--skip-env-file":
+        options.skipEnvFile = true;
         break;
       case "--retry-errors-from":
         options.retryErrorsFrom = requireValue(argv[++index], "--retry-errors-from");
@@ -136,6 +182,12 @@ function parseArgs(argv) {
         break;
       case "--okx-password":
         options.okxPassword = requireValue(argv[++index], "--okx-password");
+        break;
+      case "--okx-extension-id":
+        options.okxExtensionId = normalizeOkxExtensionId(
+          requireValue(argv[++index], "--okx-extension-id"),
+          "--okx-extension-id",
+        );
         break;
       case "--interactive":
         options.interactive = true;
@@ -150,18 +202,32 @@ function parseArgs(argv) {
     }
   }
 
-  if (options.hasExplicitLimit && options.hasExplicitRange) {
+  if (hasCliLimit && hasCliRange) {
     throw new Error("Use either --limit or --start-index/--end-index, not both");
+  }
+
+  if (hasCliLimit) {
+    options.hasExplicitRange = false;
+  }
+
+  if (hasCliRange) {
+    options.hasExplicitLimit = false;
+  }
+
+  if (options.hasExplicitLimit && options.hasExplicitRange) {
+    throw new Error("Use either AXIS_LIMIT or AXIS_START_INDEX/AXIS_END_INDEX in the ENV file, not both");
   }
 
   const selectedModes = [
     options.clearRequiredCookies,
     options.disconnectWallet,
+    options.exportWalletAddresses,
     options.getCookieOnly,
+    options.openWalletExport,
   ].filter(Boolean).length;
 
   if (selectedModes > 1) {
-    throw new Error("Use only one special mode at a time: --clear-required-cookies, --disconnect-wallet, or --get-cookie-only");
+    throw new Error("Use only one special mode at a time: --clear-required-cookies, --disconnect-wallet, --export-wallet-addresses, --get-cookie-only, or --open-wallet-export");
   }
 
   if (options.endIndex < options.startIndex) {
@@ -183,21 +249,33 @@ Usage:
 Options:
   --limit <number>       Number of profiles to process. Default: ${DEFAULTS.limit}
   --concurrency <n>      Number of profiles to process in parallel. Default: ${DEFAULTS.concurrency}
+  --cookie-csv-output <path>
+                        CSV path with Profile name and Cookie columns. Default: derived from --output
   --clear-required-cookies
                         Clear current Axis auth cookies from the session, then stop
   --disconnect-wallet    Open Axis and disconnect the connected wallet, then stop
   --error-output <path>  Output JSON path for failed profiles. Default: derived from --output
+  --export-wallet-addresses
+                        Connect wallet when needed, then open Deposit and export public addresses to CSV
   --get-cookie-only      Only read cookies from the current session without wallet automation
+  --open-wallet-export   Open Deposit -> Export private key, wait for manual copy, then stop
   --start-index <n>      1-based start index in the sorted profile list. Default: ${DEFAULTS.startIndex}
   --end-index <n>        1-based end index in the sorted profile list. Default: ${DEFAULTS.endIndex}
   --sort <0|1|2|3>       GPM sort mode. Default: ${DEFAULTS.sort}
   --output <path>        Output JSON path. Default: ${DEFAULTS.output}
   --txt-output <path>    Output TXT path. Default: derived from --output
+  --wallet-address-csv-output <path>
+                        CSV path for --export-wallet-addresses. Default: derived from --output
   --timeout-ms <number>  Cookie wait timeout per profile. Default: ${DEFAULTS.timeoutMs}
   --target-url <url>     Page used to read cookies. Default: ${DEFAULTS.targetUrl}
   --api-base <url>       GPM API base URL. Default: ${DEFAULTS.apiBase}
+  --env-file <path>      Load run settings from an ENV file. Default: axis-cookies.env
+  --skip-env-file        Use inherited environment/CLI only; do not reload an ENV file
   --retry-errors-from <path>
                         Re-run failed profiles from a previous error JSON file
+  --okx-extension-id <id>
+                        OKX Wallet extension ID. Prefer OKX_EXTENSION_ID env when needed.
+                        Default: ${DEFAULT_OKX_EXTENSION_ID}
   --okx-password <text>  OKX wallet password. Prefer OKX_PASSWORD env instead
   --keep-open            Do not close the profile after processing
   --interactive          Prompt for the run settings
@@ -213,6 +291,70 @@ function requireValue(value, flagName) {
   }
 
   return value;
+}
+
+function hasEnvValue(name) {
+  return process.env[name] !== undefined && process.env[name] !== "";
+}
+
+function getEnvString(name, defaultValue) {
+  return hasEnvValue(name) ? process.env[name] : defaultValue;
+}
+
+function getEnvInteger(name, defaultValue) {
+  return hasEnvValue(name) ? parseInteger(process.env[name], name) : defaultValue;
+}
+
+function getEnvPositiveInteger(name, defaultValue) {
+  return hasEnvValue(name) ? parsePositiveInteger(process.env[name], name) : defaultValue;
+}
+
+function getEnvBoolean(name, defaultValue) {
+  if (!hasEnvValue(name)) {
+    return defaultValue;
+  }
+
+  const normalizedValue = process.env[name].trim().toLowerCase();
+  if (["1", "true", "yes", "y", "on"].includes(normalizedValue)) {
+    return true;
+  }
+
+  if (["0", "false", "no", "n", "off"].includes(normalizedValue)) {
+    return false;
+  }
+
+  throw new Error(`Invalid boolean for ${name}: ${process.env[name]}`);
+}
+
+function normalizeOkxExtensionId(value, label = "OKX extension ID") {
+  const trimmedValue = String(value ?? "").trim();
+  if (!trimmedValue) {
+    return DEFAULT_OKX_EXTENSION_ID;
+  }
+
+  let candidate = trimmedValue;
+  if (/^chrome-extension:\/\//i.test(candidate)) {
+    try {
+      candidate = new URL(candidate).hostname;
+    } catch {
+      throw new Error(`Invalid ${label}: ${trimmedValue}`);
+    }
+  }
+
+  const extensionId = candidate.toLowerCase();
+  if (!OKX_EXTENSION_ID_PATTERN.test(extensionId)) {
+    throw new Error(`Invalid ${label}: ${trimmedValue}. Expected a 32-character Chrome extension ID.`);
+  }
+
+  return extensionId;
+}
+
+function getOkxExtensionOrigin(options) {
+  return `chrome-extension://${options.okxExtensionId}`;
+}
+
+function getOkxExtensionHomeUrl(options) {
+  return `${getOkxExtensionOrigin(options)}/home.html#/unlock`;
 }
 
 function getAppBaseDir() {
@@ -262,18 +404,33 @@ function formatRunTimestamp(date = new Date()) {
   ].join("-");
 }
 
-function buildRunOutputPaths(outputPath, explicitTxtOutputPath, explicitErrorOutputPath, timestamp) {
+function buildRunOutputPaths(
+  outputPath,
+  explicitTxtOutputPath,
+  explicitCookieCsvOutputPath,
+  explicitErrorOutputPath,
+  explicitWalletAddressCsvOutputPath,
+  timestamp,
+) {
   const resolvedJsonOutputPath = resolveOutputPath(outputPath);
   const jsonPathInfo = parse(resolvedJsonOutputPath);
   const runDirPath = join(jsonPathInfo.dir, `${jsonPathInfo.name}-${timestamp}`);
   const txtBaseName = parse(explicitTxtOutputPath || resolveTxtOutputPath(outputPath, "")).base;
+  const cookieCsvBaseName = parse(
+    explicitCookieCsvOutputPath || resolveCookieCsvOutputPath(outputPath, ""),
+  ).base;
   const errorBaseName = parse(explicitErrorOutputPath || resolveErrorOutputPath(outputPath, "")).base;
+  const walletAddressCsvBaseName = parse(
+    explicitWalletAddressCsvOutputPath || resolveWalletAddressCsvOutputPath(outputPath, ""),
+  ).base;
 
   return {
     runDirPath,
     outputPath: join(runDirPath, jsonPathInfo.base),
     txtOutputPath: join(runDirPath, txtBaseName),
+    cookieCsvOutputPath: join(runDirPath, cookieCsvBaseName),
     errorOutputPath: join(runDirPath, errorBaseName),
+    walletAddressCsvOutputPath: join(runDirPath, walletAddressCsvBaseName),
   };
 }
 
@@ -754,7 +911,9 @@ function collectRequiredCookies(cookies) {
 }
 
 async function tryGetRequiredCookies(context, targetUrl) {
-  const cookies = await context.cookies(targetUrl);
+  // Reading every context cookie is intentional: the Privy access/refresh
+  // cookies are scoped to privy.axisrobotics.ai rather than the Axis Hub URL.
+  const cookies = await context.cookies();
   return collectRequiredCookies(cookies);
 }
 
@@ -765,7 +924,7 @@ async function waitForCookies(context, page, targetUrl, timeoutMs, profileLabel)
   log(`[cookies] waiting for required auth cookies on ${targetUrl}`);
 
   while (Date.now() < deadline) {
-    const cookies = await context.cookies(targetUrl);
+    const cookies = await context.cookies();
     const cookiesByName = new Map(
       cookies
         .filter((cookie) => RELEVANT_COOKIE_NAMES.includes(cookie.name))
@@ -865,12 +1024,9 @@ async function waitForCookiesWithReloads(
 }
 
 async function clearRequiredCookiesFromCurrentSession(context, targetUrl, profileLabel) {
-  const existingCookies = await context.cookies(targetUrl);
-  const cookieNamesToClear = [...new Set(
-    existingCookies
-      .filter((cookie) => RELEVANT_COOKIE_NAMES.includes(cookie.name))
-      .map((cookie) => cookie.name),
-  )];
+  const existingCookies = await context.cookies();
+  const cookiesToClear = existingCookies.filter((cookie) => RELEVANT_COOKIE_NAMES.includes(cookie.name));
+  const cookieNamesToClear = [...new Set(cookiesToClear.map((cookie) => cookie.name))];
 
   if (cookieNamesToClear.length === 0) {
     walletLog(profileLabel, "no Axis auth cookies found to clear");
@@ -880,12 +1036,16 @@ async function clearRequiredCookiesFromCurrentSession(context, targetUrl, profil
     };
   }
 
-  for (const cookieName of cookieNamesToClear) {
-    walletLog(profileLabel, `clearing Axis auth cookie ${cookieName}`);
-    await context.clearCookies({ name: cookieName });
+  for (const cookie of cookiesToClear) {
+    walletLog(profileLabel, `clearing Axis auth cookie ${cookie.name}@${cookie.domain}${cookie.path}`);
+    await context.clearCookies({
+      domain: cookie.domain,
+      name: cookie.name,
+      path: cookie.path,
+    });
   }
 
-  const remainingCookies = await context.cookies(targetUrl);
+  const remainingCookies = await context.cookies();
   const remainingRequiredNames = [...new Set(
     remainingCookies
       .filter((cookie) => RELEVANT_COOKIE_NAMES.includes(cookie.name))
@@ -933,6 +1093,30 @@ function resolveTxtOutputPath(jsonOutputPath, explicitTxtOutputPath) {
   return `${jsonOutputPath}.txt`;
 }
 
+function resolveCookieCsvOutputPath(jsonOutputPath, explicitCookieCsvOutputPath) {
+  if (explicitCookieCsvOutputPath) {
+    return explicitCookieCsvOutputPath;
+  }
+
+  if (jsonOutputPath.toLowerCase().endsWith(".json")) {
+    return jsonOutputPath.slice(0, -5) + ".csv";
+  }
+
+  return `${jsonOutputPath}.csv`;
+}
+
+function resolveWalletAddressCsvOutputPath(jsonOutputPath, explicitWalletAddressCsvOutputPath) {
+  if (explicitWalletAddressCsvOutputPath) {
+    return explicitWalletAddressCsvOutputPath;
+  }
+
+  if (jsonOutputPath.toLowerCase().endsWith(".json")) {
+    return jsonOutputPath.slice(0, -5) + ".wallet-addresses.csv";
+  }
+
+  return `${jsonOutputPath}.wallet-addresses.csv`;
+}
+
 async function persistCookieLines(txtOutputPath, results) {
   const resolvedTxtOutputPath = resolveOutputPath(txtOutputPath);
   await mkdir(dirname(resolvedTxtOutputPath), { recursive: true });
@@ -946,6 +1130,43 @@ async function persistCookieLines(txtOutputPath, results) {
     lines.length > 0 ? `${lines.join("\n")}\n` : "",
     "utf8",
   );
+}
+
+function escapeCsvCell(value) {
+  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+}
+
+async function persistCookieCsv(csvOutputPath, results) {
+  const resolvedCsvOutputPath = resolveOutputPath(csvOutputPath);
+  await mkdir(dirname(resolvedCsvOutputPath), { recursive: true });
+
+  const rows = [
+    ["Profile name", "Cookie"],
+    ...results
+      .filter((result) => result.status === "success" && result.cookieHeader)
+      .map((result) => [result.profileName, result.cookieHeader]),
+  ];
+
+  const csv = rows.map((row) => row.map(escapeCsvCell).join(",")).join("\n");
+  await writeFile(resolvedCsvOutputPath, `\ufeff${csv}\n`, "utf8");
+}
+
+async function persistWalletAddressCsv(csvOutputPath, results) {
+  const resolvedCsvOutputPath = resolveOutputPath(csvOutputPath);
+  await mkdir(dirname(resolvedCsvOutputPath), { recursive: true });
+
+  const rows = [
+    ["Profile", "Public wallet address"],
+    ...results
+      .filter((result) => result.status === "success" && result.publicWalletAddress)
+      .map((result) => [
+      result.profileName,
+      result.publicWalletAddress,
+    ]),
+  ];
+
+  const csv = rows.map((row) => row.map(escapeCsvCell).join(",")).join("\n");
+  await writeFile(resolvedCsvOutputPath, `\ufeff${csv}\n`, "utf8");
 }
 
 async function persistErrorResults(errorOutputPath, results) {
@@ -999,16 +1220,27 @@ async function promptForMissingOptions(options) {
     const txtAnswer = await rl.question(`TXT output [${derivedTxtOutput}]: `);
     const txtOutput = txtAnswer.trim() || derivedTxtOutput;
 
+    const derivedCookieCsvOutput = resolveCookieCsvOutputPath(output, options.cookieCsvOutput);
+    const cookieCsvAnswer = await rl.question(`Cookie CSV output [${derivedCookieCsvOutput}]: `);
+    const cookieCsvOutput = cookieCsvAnswer.trim() || derivedCookieCsvOutput;
+
     const concurrencyAnswer = await rl.question(`Concurrency [${options.concurrency}]: `);
     const concurrency = concurrencyAnswer.trim()
       ? parsePositiveInteger(concurrencyAnswer.trim(), "concurrency")
       : options.concurrency;
 
+    const okxExtensionAnswer = await rl.question(`OKX extension ID [${options.okxExtensionId}]: `);
+    const okxExtensionId = okxExtensionAnswer.trim()
+      ? normalizeOkxExtensionId(okxExtensionAnswer.trim(), "OKX extension ID")
+      : options.okxExtensionId;
+
     promptValues = {
       endIndex,
       hasExplicitRange: true,
       concurrency,
+      cookieCsvOutput,
       limit: endIndex - startIndex + 1,
+      okxExtensionId,
       output,
       startIndex,
       txtOutput,
@@ -1017,7 +1249,13 @@ async function promptForMissingOptions(options) {
     rl.close();
   }
 
-  const okxPassword = options.okxPassword || await promptSecret("OKX wallet password [optional]: ", { allowEmpty: true });
+  const needsOkxPassword = !options.clearRequiredCookies
+    && !options.disconnectWallet
+    && !options.getCookieOnly
+    && !options.openWalletExport;
+  const okxPassword = needsOkxPassword
+    ? options.okxPassword || await promptSecret("OKX wallet password [optional]: ", { allowEmpty: true })
+    : options.okxPassword;
 
   return {
     ...options,
@@ -1281,28 +1519,82 @@ function getAxisConnectedWalletLocators(page) {
   ];
 }
 
+function getAxisAccountMenuButtonLocators(page) {
+  const robotAccountPattern = /^robot\d+\b/i;
+
+  return [
+    page.locator("button").filter({ hasText: robotAccountPattern }).first(),
+    page.locator('[role="button"]').filter({ hasText: robotAccountPattern }).first(),
+    page.locator('button[aria-haspopup="menu"]').last(),
+    page.locator('[role="button"][aria-haspopup="menu"]').last(),
+  ];
+}
+
+function getAxisWalletMenuReadyLocators(page) {
+  return [
+    ...getAxisDisconnectLocators(page),
+    ...getAxisDepositButtonLocators(page),
+  ];
+}
+
 function getAxisDisconnectLocators(page) {
   return buildTextLocators(page, AXIS_DISCONNECT_LABELS);
 }
 
 async function hasAxisConnectedWallet(page, profileLabel = "wallet") {
   const walletLocator = await findVisibleLocator(getAxisConnectedWalletLocators(page));
-  const connected = Boolean(walletLocator);
+  if (walletLocator) {
+    walletLog(profileLabel, "Axis connected wallet address visible");
+    return true;
+  }
 
-  walletLog(profileLabel, `Axis connected wallet button visible: ${connected}`);
+  const openMenuLocator = await findVisibleLocator(getAxisWalletMenuReadyLocators(page));
+  if (openMenuLocator) {
+    walletLog(profileLabel, "Axis wallet menu is open (Deposit/Log out visible)");
+    return true;
+  }
+
+  const accountMenuButton = await findVisibleLocator(getAxisAccountMenuButtonLocators(page));
+  if (!accountMenuButton) {
+    walletLog(profileLabel, "Axis account menu button is not visible");
+    return false;
+  }
+
+  walletLog(profileLabel, "opening Axis account menu to verify wallet connection");
+  await accountMenuButton.click().catch(() => {});
+
+  const menuLocator = await waitForAnyLocator(
+    getAxisWalletMenuReadyLocators(page),
+    3_000,
+    "Axis wallet menu after opening account menu",
+  ).catch(() => null);
+  const connected = Boolean(menuLocator);
+
+  walletLog(profileLabel, `Axis wallet connection confirmed from account menu: ${connected}`);
   return connected;
 }
 
 async function waitForAxisConnectedWallet(page, profileLabel, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
+  let loggedOutObservations = 0;
 
   walletLog(profileLabel, `waiting up to ${timeoutMs}ms for Axis connected wallet button`);
 
   while (Date.now() < deadline) {
-    const walletLocator = await findVisibleLocator(getAxisConnectedWalletLocators(page));
-    if (walletLocator) {
-      walletLog(profileLabel, "Axis connected wallet button appeared");
+    if (await hasAxisConnectedWallet(page, profileLabel)) {
+      walletLog(profileLabel, "Axis connected wallet state appeared");
       return true;
+    }
+
+    const loginButton = await findVisibleLocator(buildTextLocators(page, ["Log in", "Login"]));
+    const continueWalletButton = await findVisibleLocator(buildTextLocators(page, ["Continue with Wallet"]));
+    loggedOutObservations = loginButton || continueWalletButton
+      ? loggedOutObservations + 1
+      : 0;
+
+    if (loggedOutObservations >= 2) {
+      walletLog(profileLabel, "Axis login state is visible; wallet is not connected");
+      return false;
     }
 
     await delay(1_000);
@@ -1323,6 +1615,13 @@ async function waitForAxisConnectedWalletWithReloads(
       return true;
     }
 
+    const loginButton = await findVisibleLocator(buildTextLocators(page, ["Log in", "Login"]));
+    const continueWalletButton = await findVisibleLocator(buildTextLocators(page, ["Continue with Wallet"]));
+    if (loginButton || continueWalletButton) {
+      walletLog(profileLabel, "Axis is logged out; skipping connected-wallet reload retries");
+      return false;
+    }
+
     if (attempt >= reloadAttempts) {
       break;
     }
@@ -1341,12 +1640,18 @@ async function openAxisWalletMenu(page, profileLabel, timeoutMs = 15_000) {
   }
 
   walletLog(profileLabel, "opening Axis wallet menu");
-  const walletButton = await waitForAnyLocator(
-    getAxisConnectedWalletButtonLocators(page),
-    timeoutMs,
-    "Axis connected wallet button",
+  const walletButton = await findVisibleLocator(getAxisConnectedWalletButtonLocators(page));
+  const accountMenuButton = walletButton
+    ?? await waitForAnyLocator(
+      getAxisAccountMenuButtonLocators(page),
+      timeoutMs,
+      "Axis account menu button",
+    );
+  await clickLocator(
+    accountMenuButton,
+    walletButton ? "Axis connected wallet button" : "Axis account menu button",
+    profileLabel,
   );
-  await clickLocator(walletButton, "Axis connected wallet button", profileLabel);
   return waitForAnyLocator(getAxisDisconnectLocators(page), timeoutMs, "Axis wallet disconnect button");
 }
 
@@ -1356,11 +1661,10 @@ async function waitForAxisDisconnectedWallet(page, profileLabel, timeoutMs = 15_
   walletLog(profileLabel, `waiting up to ${timeoutMs}ms for Axis wallet to disconnect`);
 
   while (Date.now() < deadline) {
-    const connectedWallet = await findVisibleLocator(getAxisConnectedWalletLocators(page));
     const loginButton = await findVisibleLocator(buildTextLocators(page, ["Log in", "Login"]));
     const continueWalletButton = await findVisibleLocator(buildTextLocators(page, ["Continue with Wallet"]));
 
-    if (!connectedWallet || loginButton || continueWalletButton) {
+    if (loginButton || continueWalletButton || !(await hasAxisConnectedWallet(page, profileLabel))) {
       walletLog(profileLabel, "Axis wallet is no longer shown as connected");
       return true;
     }
@@ -1409,6 +1713,251 @@ async function disconnectWalletOnAxis(page, profileLabel) {
   }
 
   throw new Error("Axis wallet disconnect was clicked but the page still appears connected");
+}
+
+function getAxisDepositButtonLocators(page) {
+  return [
+    page.locator("button.udeposit").first(),
+    page.locator("button").filter({ hasText: /^\s*Deposit\s*$/i }).first(),
+    page.locator('[role="button"]').filter({ hasText: /^\s*Deposit\s*$/i }).first(),
+    page.locator("text=/^\\s*Deposit\\s*$/i").first(),
+  ];
+}
+
+function getAxisExportPrivateKeyButtonLocators(page) {
+  return [
+    page.locator("button").filter({ hasText: /^Export private key$/i }).first(),
+    page.locator('[role="button"]').filter({ hasText: /^Export private key$/i }).first(),
+    page.locator("text=/^Export private key$/i").first(),
+  ];
+}
+
+async function waitForAxisDepositModal(page, profileLabel, timeoutMs = 20_000) {
+  walletLog(profileLabel, "waiting for Axis Deposit & Withdraw modal");
+  await waitForAnyLocator(
+    [
+      page.locator("text=/^Deposit & Withdraw$/i").first(),
+      page.locator("text=/^Deposit wallet address$/i").first(),
+    ],
+    timeoutMs,
+    "Axis Deposit & Withdraw modal",
+  );
+}
+
+async function extractVisibleAxisDepositAddress(page) {
+  return page.evaluate(() => {
+    const FULL_ADDRESS_PATTERN = /0x[a-fA-F0-9]{40}/g;
+    const isVisible = (element) => {
+      const style = window.getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+
+      return style.display !== "none"
+        && style.visibility !== "hidden"
+        && Number.parseFloat(style.opacity || "1") > 0
+        && rect.width > 0
+        && rect.height > 0;
+    };
+
+    const visibleElements = [...document.querySelectorAll("body *")].filter(isVisible);
+    const textOf = (element) => element.innerText?.trim() ?? "";
+    const findFullAddress = (text) => text.match(FULL_ADDRESS_PATTERN)?.[0] ?? "";
+
+    const labelElement = visibleElements.find((element) => /^Deposit wallet address$/i.test(textOf(element)));
+    if (labelElement) {
+      let current = labelElement.parentElement;
+      for (let depth = 0; current && depth < 6; depth += 1) {
+        const address = findFullAddress(textOf(current));
+        if (address) {
+          return address;
+        }
+        current = current.parentElement;
+      }
+    }
+
+    const modalElement = visibleElements.find((element) => /Deposit & Withdraw/i.test(textOf(element)));
+    if (modalElement) {
+      const address = findFullAddress(textOf(modalElement));
+      if (address) {
+        return address;
+      }
+    }
+
+    return findFullAddress(visibleElements.map(textOf).join("\n"));
+  }).catch(() => "");
+}
+
+async function waitForAxisDepositWalletAddress(page, profileLabel, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastAddress = "";
+
+  walletLog(profileLabel, "waiting for public Deposit wallet address");
+
+  while (Date.now() < deadline) {
+    lastAddress = await extractVisibleAxisDepositAddress(page);
+    if (lastAddress) {
+      walletLog(profileLabel, `public Deposit wallet address found: ${lastAddress}`);
+      return lastAddress;
+    }
+
+    await delay(500);
+  }
+
+  throw new Error(`Timed out waiting for public Deposit wallet address${lastAddress ? ` (${lastAddress})` : ""}`);
+}
+
+async function openAxisDepositModal(page, profileLabel) {
+  await openAxisWalletMenu(page, profileLabel);
+
+  const depositLocator = await waitForAnyLocator(
+    getAxisDepositButtonLocators(page),
+    15_000,
+    "Axis Deposit button",
+  );
+  await clickLocator(depositLocator, "Axis Deposit button", profileLabel);
+  await waitForAxisDepositModal(page, profileLabel);
+}
+
+async function exportAxisPublicWalletAddress(page, context, options, profileLabel) {
+  walletLog(profileLabel, "starting public Axis wallet address export flow");
+  await page.bringToFront().catch(() => {});
+  await shortPause();
+
+  let connected = await waitForAxisConnectedWalletWithReloads(page, profileLabel);
+  let connectedAutomatically = false;
+
+  if (!connected) {
+    walletLog(profileLabel, "Axis wallet is not connected; starting automatic OKX connect flow");
+    await runAxisWalletConnectFlow(page, context, options, profileLabel);
+    connected = await waitForAxisConnectedWalletWithReloads(page, profileLabel, 15_000, 2);
+    connectedAutomatically = true;
+  }
+
+  if (!connected) {
+    throw new Error("Axis wallet did not become connected after the automatic OKX connect flow.");
+  }
+
+  await openAxisDepositModal(page, profileLabel);
+  const publicWalletAddress = await waitForAxisDepositWalletAddress(page, profileLabel);
+  return {
+    connectedAutomatically,
+    publicWalletAddress,
+  };
+}
+
+async function inspectPrivyExportWalletFrame(page) {
+  for (const frame of page.frames()) {
+    const frameUrl = frame.url();
+    if (!/privy/i.test(frameUrl)) {
+      continue;
+    }
+
+    const exportFrameUrl = /\/wallets\/export/i.test(frameUrl);
+    const titleVisible = await frame.locator("text=/^Export wallet$/i").first().isVisible().catch(() => false);
+    const copyAddressVisible = await frame.locator("button").filter({ hasText: /^Copy$/i }).first()
+      .isVisible()
+      .catch(() => false);
+    const copyKeyVisible = await frame.locator("button").filter({ hasText: /^Copy key$/i }).first()
+      .isVisible()
+      .catch(() => false);
+    const copyPhraseVisible = await frame.locator("button").filter({ hasText: /^Copy Phrase$/i }).first()
+      .isVisible()
+      .catch(() => false);
+    const walletLabelVisible = await frame.locator("text=/^Your wallet$/i").first()
+      .isVisible()
+      .catch(() => false);
+
+    if (!titleVisible && !copyKeyVisible && !copyPhraseVisible && !(exportFrameUrl && walletLabelVisible)) {
+      continue;
+    }
+
+    const availableActions = [];
+    if (copyAddressVisible) {
+      availableActions.push("Copy address");
+    }
+    if (copyKeyVisible) {
+      availableActions.push("Copy key");
+    }
+    if (copyPhraseVisible) {
+      availableActions.push("Copy Phrase");
+    }
+
+    return {
+      availableActions,
+      copyKeyVisible,
+      copyPhraseVisible,
+      frameUrl,
+      titleVisible,
+    };
+  }
+
+  return null;
+}
+
+async function waitForPrivyExportWalletModal(page, profileLabel, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastFrameUrls = [];
+
+  while (Date.now() < deadline) {
+    const state = await inspectPrivyExportWalletFrame(page);
+    if (state) {
+      walletLog(
+        profileLabel,
+        `Privy Export wallet modal ready; visible actions: ${state.availableActions.join(", ") || "none"}`,
+      );
+      return state;
+    }
+
+    lastFrameUrls = page.frames().map((frame) => frame.url()).filter(Boolean);
+    await delay(500);
+  }
+
+  throw new Error(
+    `Timed out waiting for Privy Export wallet modal. Frames: ${lastFrameUrls.join(", ") || "none"}`,
+  );
+}
+
+async function waitForManualExportCheckpoint(profileLabel, exportState) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error("Manual wallet export mode requires an interactive CMD/terminal so the script can pause.");
+  }
+
+  const actionSummary = exportState.availableActions.join(", ") || "unknown actions";
+  walletLog(profileLabel, `manual export checkpoint reached (${actionSummary})`);
+
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+
+  try {
+    await rl.question(
+      `[${profileLabel}] Da mo Export wallet (${actionSummary}). Tu thao tac trong browser, roi nhan Enter de tiep tuc... `,
+    );
+  } finally {
+    rl.close();
+  }
+}
+
+async function openAxisWalletExportModal(page, profileLabel) {
+  walletLog(profileLabel, "starting manual Axis wallet export flow");
+  await page.bringToFront().catch(() => {});
+  await shortPause();
+
+  const connected = await waitForAxisConnectedWalletWithReloads(page, profileLabel);
+  if (!connected) {
+    throw new Error("Axis wallet is not connected. Log in/connect the wallet first, then run --open-wallet-export.");
+  }
+
+  await openAxisDepositModal(page, profileLabel);
+
+  const exportLocator = await waitForAnyLocator(
+    getAxisExportPrivateKeyButtonLocators(page),
+    20_000,
+    "Axis Export private key button",
+  );
+  await clickLocator(exportLocator, "Axis Export private key button", profileLabel);
+
+  return waitForPrivyExportWalletModal(page, profileLabel);
 }
 
 async function recoverAxisSessionFromConnectedWallet(page, context, options, profileLabel) {
@@ -1664,6 +2213,7 @@ async function openAxisWalletChooserWithReloads(
 async function clickAxisWalletProviderAndDetectResult(
   page,
   context,
+  options,
   targetUrl,
   providerLocator,
   providerDescription,
@@ -1698,7 +2248,7 @@ async function clickAxisWalletProviderAndDetectResult(
       };
     }
 
-    const okxPage = findLatestOkxPage(context);
+    const okxPage = findLatestOkxPage(context, options);
     if (okxPage && !(await isPageClosed(okxPage))) {
       const okxUrl = okxPage.url() || "about:blank";
       const visibleActions = await getOkxVisibleActions(okxPage);
@@ -1769,7 +2319,7 @@ async function clickAxisWalletProviderAndDetectResult(
   };
 }
 
-async function clickAxisPreferredWalletProvider(page, context, targetUrl, profileLabel) {
+async function clickAxisPreferredWalletProvider(page, context, options, profileLabel) {
   const hasDetectedResult = (result) => Boolean(result.actionPage || result.cookiesReady || result.axisConnected);
 
   await waitForAnyLocator(
@@ -1786,7 +2336,8 @@ async function clickAxisPreferredWalletProvider(page, context, targetUrl, profil
     const lastUsedResult = await clickAxisWalletProviderAndDetectResult(
       page,
       context,
-      targetUrl,
+      options,
+      options.targetUrl,
       providerLocator,
       "Axis Last used wallet provider",
       profileLabel,
@@ -1803,7 +2354,7 @@ async function clickAxisPreferredWalletProvider(page, context, targetUrl, profil
     await dismissAxisWalletDialogIfPresent(page, profileLabel);
     await openAxisWalletChooserWithReloads(
       page,
-      targetUrl,
+      options.targetUrl,
       profileLabel,
       15_000,
       AXIS_WALLET_CHOOSER_RELOAD_ATTEMPTS,
@@ -1821,7 +2372,7 @@ async function clickAxisPreferredWalletProvider(page, context, targetUrl, profil
       await dismissAxisWalletDialogIfPresent(page, profileLabel);
       await openAxisWalletChooserWithReloads(
         page,
-        targetUrl,
+        options.targetUrl,
         profileLabel,
         15_000,
         AXIS_WALLET_CHOOSER_RELOAD_ATTEMPTS,
@@ -1837,7 +2388,8 @@ async function clickAxisPreferredWalletProvider(page, context, targetUrl, profil
     const okxResult = await clickAxisWalletProviderAndDetectResult(
       page,
       context,
-      targetUrl,
+      options,
+      options.targetUrl,
       providerLocator,
       `Axis OKX Wallet provider retry ${attempt}/${MAX_AXIS_OKX_PROVIDER_ATTEMPTS}`,
       profileLabel,
@@ -1919,9 +2471,10 @@ async function getOkxVisibleActions(page) {
 
 async function ensureOkxUnlocked(context, options, profileLabel) {
   const walletPage = await context.newPage();
+  const homeUrl = getOkxExtensionHomeUrl(options);
 
-  walletLog(profileLabel, "opening OKX extension home");
-  await walletPage.goto(OKX_EXTENSION_HOME_URL, {
+  walletLog(profileLabel, `opening OKX extension home (${options.okxExtensionId})`);
+  await walletPage.goto(homeUrl, {
     timeout: 60_000,
     waitUntil: "domcontentloaded",
   });
@@ -1929,42 +2482,201 @@ async function ensureOkxUnlocked(context, options, profileLabel) {
   await shortPause();
 
   const accountReadyLocator = walletPage.locator("text=Account 01").first();
-  const passwordInput = walletPage.locator('input[data-testid="okd-input"][type="password"]').first();
 
   await dismissOkxCancelIfPresent(walletPage, profileLabel, "before unlock check");
 
-  if (await accountReadyLocator.isVisible().catch(() => false)) {
+  // Check if already unlocked — search main frame + iframes
+  let alreadyUnlocked = await accountReadyLocator.isVisible().catch(() => false);
+  if (!alreadyUnlocked) {
+    for (const frame of walletPage.frames()) {
+      if (frame === walletPage.mainFrame()) continue;
+      try {
+        if (await frame.locator("text=Account 01").first().isVisible().catch(() => false)) {
+          alreadyUnlocked = true;
+          break;
+        }
+      } catch { /* skip */ }
+    }
+  }
+  if (alreadyUnlocked) {
     walletLog(profileLabel, "OKX already unlocked");
     return walletPage;
   }
 
-  walletLog(profileLabel, "waiting for OKX password input");
-  await passwordInput.waitFor({ state: "visible", timeout: 30_000 });
+  walletLog(profileLabel, "waiting for OKX password input (main frame + iframes)");
+  let passwordInput = null;
+  const passwordSelectors = [
+    'input[data-testid="okd-input"][type="password"]',
+    'input[type="password"]',
+    'input[placeholder*="password" i]',
+  ];
+  const passwordDeadline = Date.now() + 30_000;
+  while (Date.now() < passwordDeadline) {
+    // Search main frame
+    for (const selector of passwordSelectors) {
+      const locator = walletPage.locator(selector).first();
+      if (await locator.isVisible().catch(() => false)) {
+        passwordInput = locator;
+        break;
+      }
+    }
+    if (passwordInput) break;
+
+    // Search inside all iframes
+    const iframes = walletPage.frames();
+    for (const frame of iframes) {
+      if (frame === walletPage.mainFrame()) continue;
+      for (const selector of passwordSelectors) {
+        try {
+          const locator = frame.locator(selector).first();
+          if (await locator.isVisible().catch(() => false)) {
+            passwordInput = locator;
+            walletLog(profileLabel, `found OKX password input in iframe: ${frame.url()}`);
+            break;
+          }
+        } catch {
+          // Frame may have been detached, skip.
+        }
+      }
+      if (passwordInput) break;
+    }
+    if (passwordInput) break;
+
+    // Also try frameLocator approach for nested iframes
+    try {
+      const iframeCount = await walletPage.locator("iframe").count();
+      for (let i = 0; i < iframeCount; i++) {
+        const fl = walletPage.frameLocator("iframe").nth(i);
+        for (const selector of passwordSelectors) {
+          const locator = fl.locator(selector).first();
+          try {
+            if (await locator.isVisible({ timeout: 500 }).catch(() => false)) {
+              passwordInput = locator;
+              walletLog(profileLabel, `found OKX password input via frameLocator(iframe)[${i}]`);
+              break;
+            }
+          } catch {
+            // Skip inaccessible frames.
+          }
+        }
+        if (passwordInput) break;
+      }
+    } catch {
+      // frameLocator scan failed, continue polling.
+    }
+    if (passwordInput) break;
+
+    await delay(500);
+  }
+  if (!passwordInput) {
+    throw new Error("OKX password input not found within 30s (searched main frame + iframes).");
+  }
   const password = await getOkxPassword(options);
-  await passwordInput.fill(password);
+  await passwordInput.click();
+  await passwordInput.press("Control+a");
+  await passwordInput.type(password, { delay: 50 });
   walletLog(profileLabel, `entered OKX password ${maskValue(password)}`);
   await shortPause();
 
-  await clickByText(walletPage, ["Unlock"], "OKX unlock button", 30_000, profileLabel);
+  // Click "Unlock" — search main frame + iframes
+  walletLog(profileLabel, "looking for OKX Unlock button (main frame + iframes)");
+  let unlockClicked = false;
+  const unlockDeadline = Date.now() + 30_000;
+  while (Date.now() < unlockDeadline && !unlockClicked) {
+    // Main frame
+    for (const label of ["Unlock"]) {
+      const btn = walletPage.locator(`text=${label}`).first();
+      if (await btn.isVisible().catch(() => false)) {
+        await btn.click();
+        unlockClicked = true;
+        break;
+      }
+    }
+    if (unlockClicked) break;
+
+    // Child frames
+    for (const frame of walletPage.frames()) {
+      if (frame === walletPage.mainFrame()) continue;
+      try {
+        const btn = frame.locator("text=Unlock").first();
+        if (await btn.isVisible().catch(() => false)) {
+          await btn.click();
+          walletLog(profileLabel, `clicked Unlock in iframe: ${frame.url()}`);
+          unlockClicked = true;
+          break;
+        }
+      } catch {
+        // Frame detached, skip.
+      }
+    }
+    if (unlockClicked) break;
+
+    // frameLocator approach
+    try {
+      const iframeCount = await walletPage.locator("iframe").count();
+      for (let i = 0; i < iframeCount; i++) {
+        const btn = walletPage.frameLocator("iframe").nth(i).locator("text=Unlock").first();
+        try {
+          if (await btn.isVisible({ timeout: 500 }).catch(() => false)) {
+            await btn.click();
+            walletLog(profileLabel, `clicked Unlock via frameLocator(iframe)[${i}]`);
+            unlockClicked = true;
+            break;
+          }
+        } catch { /* skip */ }
+      }
+    } catch { /* skip */ }
+    if (unlockClicked) break;
+
+    await delay(500);
+  }
+  if (!unlockClicked) {
+    throw new Error("OKX Unlock button not found within 30s (searched main frame + iframes).");
+  }
   await shortPause(2_000);
   await dismissOkxCancelIfPresent(walletPage, profileLabel, "after unlock");
-  await accountReadyLocator.waitFor({ state: "visible", timeout: 30_000 });
+
+  // Wait for "Account 01" — search main frame + iframes
+  walletLog(profileLabel, "waiting for Account 01 after unlock (main frame + iframes)");
+  const accountDeadline = Date.now() + 30_000;
+  let accountFound = false;
+  while (Date.now() < accountDeadline) {
+    if (await accountReadyLocator.isVisible().catch(() => false)) {
+      accountFound = true;
+      break;
+    }
+    for (const frame of walletPage.frames()) {
+      if (frame === walletPage.mainFrame()) continue;
+      try {
+        if (await frame.locator("text=Account 01").first().isVisible().catch(() => false)) {
+          accountFound = true;
+          break;
+        }
+      } catch { /* skip */ }
+    }
+    if (accountFound) break;
+    await delay(500);
+  }
+  if (!accountFound) {
+    throw new Error("OKX Account 01 not visible within 30s after unlock (searched main frame + iframes).");
+  }
   walletLog(profileLabel, "OKX wallet unlocked and Account 01 is visible");
 
   return walletPage;
 }
 
-function findLatestOkxPage(context) {
-  const okxPages = context.pages().filter((currentPage) => currentPage.url().startsWith(OKX_EXTENSION_ORIGIN));
+function findLatestOkxPage(context, options) {
+  const okxExtensionOrigin = getOkxExtensionOrigin(options);
+  const okxPages = context.pages().filter((currentPage) => currentPage.url().startsWith(okxExtensionOrigin));
   return okxPages.at(-1) ?? null;
 }
 
-async function waitForOkxActionPage(context, fallbackPage, timeoutMs = 30_000, profileLabel = "wallet") {
+async function waitForOkxActionPage(context, fallbackPage, options, timeoutMs = 30_000, profileLabel = "wallet") {
   const deadline = Date.now() + timeoutMs;
   let seenUrls = new Set();
 
   while (Date.now() < deadline) {
-    const candidate = findLatestOkxPage(context) ?? fallbackPage;
+    const candidate = findLatestOkxPage(context, options) ?? fallbackPage;
     if (candidate) {
       seenUrls.add(candidate.url());
       walletLog(profileLabel, `inspecting OKX page: ${candidate.url() || "about:blank"}`);
@@ -2031,8 +2743,8 @@ async function isPageClosed(page) {
   }
 }
 
-async function inspectOkxStage(context, fallbackPage, profileLabel) {
-  const candidate = findLatestOkxPage(context) ?? fallbackPage;
+async function inspectOkxStage(context, fallbackPage, options, profileLabel) {
+  const candidate = findLatestOkxPage(context, options) ?? fallbackPage;
   if (!candidate || await isPageClosed(candidate)) {
     return {
       page: null,
@@ -2066,12 +2778,12 @@ async function inspectOkxStage(context, fallbackPage, profileLabel) {
   };
 }
 
-async function waitForOkxStage(context, fallbackPage, profileLabel, timeoutMs, predicate, description) {
+async function waitForOkxStage(context, fallbackPage, options, profileLabel, timeoutMs, predicate, description) {
   const deadline = Date.now() + timeoutMs;
   let lastStage = null;
 
   while (Date.now() < deadline) {
-    const stage = await inspectOkxStage(context, fallbackPage, profileLabel);
+    const stage = await inspectOkxStage(context, fallbackPage, options, profileLabel);
     lastStage = stage;
 
     if (predicate(stage)) {
@@ -2084,20 +2796,22 @@ async function waitForOkxStage(context, fallbackPage, profileLabel, timeoutMs, p
   throw new Error(
     `Timed out waiting for ${description}. Last stage: ${lastStage ? JSON.stringify({
       url: lastStage.url,
-      connectVisible: lastStage.connectVisible,
-      confirmVisible: lastStage.confirmVisible,
-      connectedVisible: lastStage.connectedVisible,
-      signatureRequestVisible: lastStage.signatureRequestVisible,
-    }) : "none"}`,
+          connectVisible: lastStage.connectVisible,
+          confirmVisible: lastStage.confirmVisible,
+          connectedVisible: lastStage.connectedVisible,
+          signatureRequestVisible: lastStage.signatureRequestVisible,
+        }) : "none"}`,
   );
 }
 
 async function waitForOptionalOkxStage(
   context,
   fallbackPage,
+  options,
   profileLabel,
   description,
   timeoutMs = OKX_FOLLOW_UP_STAGE_TIMEOUT_MS,
+  axisPage = null,
 ) {
   const deadline = Date.now() + timeoutMs;
   let attempt = 0;
@@ -2105,12 +2819,26 @@ async function waitForOptionalOkxStage(
   while (Date.now() < deadline) {
     attempt += 1;
     walletLog(profileLabel, `${description}: follow-up check ${attempt}`);
-    const stage = await inspectOkxStage(context, fallbackPage, profileLabel);
+
+    // Check if Axis page already shows wallet connected — no need to wait for more OKX popups
+    if (axisPage && !axisPage.isClosed()) {
+      try {
+        await axisPage.bringToFront().catch(() => {});
+        const axisConnected = await hasAxisConnectedWallet(axisPage, profileLabel);
+        if (axisConnected) {
+          walletLog(profileLabel, `${description}: Axis wallet already connected, skipping further popup checks`);
+          return null;
+        }
+      } catch {
+        // Axis page may have navigated away, continue polling OKX.
+      }
+    }
+
+    const stage = await inspectOkxStage(context, fallbackPage, options, profileLabel);
     if (stage.connectedVisible || stage.connectVisible || stage.confirmVisible || stage.signatureRequestVisible) {
       walletLog(profileLabel, `detected optional ${description}`);
       return stage;
     }
-
     await delay(1_500);
   }
 
@@ -2118,8 +2846,8 @@ async function waitForOptionalOkxStage(
   return null;
 }
 
-async function runOkxActionRound(context, currentPage, profileLabel, roundNumber) {
-  const safePage = currentPage ?? findLatestOkxPage(context);
+async function runOkxActionRound(context, currentPage, options, profileLabel, roundNumber) {
+  const safePage = currentPage ?? findLatestOkxPage(context, options);
   if (!safePage || await isPageClosed(safePage)) {
     walletLog(profileLabel, `action round ${roundNumber}: no active OKX page`);
     return {
@@ -2162,6 +2890,7 @@ async function runOkxActionRound(context, currentPage, profileLabel, roundNumber
     const confirmStage = await waitForOkxStage(
       context,
       safePage,
+      options,
       profileLabel,
       OKX_SIGNATURE_CONFIRM_TIMEOUT_MS,
       (stage) => stage.connectedVisible || stage.confirmVisible,
@@ -2236,7 +2965,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
       await openAxisWalletChooserWithReloads(page, options.targetUrl, profileLabel);
       await shortPause(2_000);
 
-      providerResult = await clickAxisPreferredWalletProvider(page, context, options.targetUrl, profileLabel);
+      providerResult = await clickAxisPreferredWalletProvider(page, context, options, profileLabel);
       await shortPause(2_000);
       lastPrePopupError = null;
       break;
@@ -2276,7 +3005,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
   }
 
   const popupPage = providerResult.actionPage;
-  const preferredActionPage = popupPage ?? walletPage ?? findLatestOkxPage(context);
+  const preferredActionPage = popupPage ?? walletPage ?? findLatestOkxPage(context, options);
   if (preferredActionPage) {
     walletLog(profileLabel, "bringing OKX action page to front");
     await preferredActionPage.bringToFront().catch(() => {});
@@ -2286,6 +3015,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
   const actionPage = await waitForOkxActionPage(
     context,
     preferredActionPage,
+    options,
     OKX_ACTION_PAGE_TIMEOUT_MS,
     profileLabel,
   );
@@ -2300,7 +3030,7 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
   let finalActionPage = actionPage;
 
   for (let round = 1; round <= MAX_OKX_ACTION_ROUNDS; round += 1) {
-    const roundResult = await runOkxActionRound(context, finalActionPage, profileLabel, round);
+    const roundResult = await runOkxActionRound(context, finalActionPage, options, profileLabel, round);
     finalActionPage = roundResult.page ?? finalActionPage;
 
     if (roundResult.connectedVisible) {
@@ -2322,8 +3052,11 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
     const followUpStage = await waitForOptionalOkxStage(
       context,
       finalActionPage,
+      options,
       profileLabel,
       "follow-up OKX action stage",
+      OKX_FOLLOW_UP_STAGE_TIMEOUT_MS,
+      page,
     );
 
     if (!followUpStage) {
@@ -2341,20 +3074,26 @@ async function connectWalletOnAxis(page, context, walletPage, options, profileLa
   }
 }
 
+async function assertGpmApiReady(apiBase, sort = DEFAULTS.sort) {
+  const url = new URL("/api/v3/profiles", apiBase);
+  url.searchParams.set("page", "1");
+  url.searchParams.set("per_page", "1");
+  url.searchParams.set("sort", String(sort));
+  await fetchJson(url.toString(), 10_000);
+}
+
 async function runAxisWalletConnectFlow(page, context, options, profileLabel, forceLogin = false) {
-  log(`[${profileLabel}] cookies missing, starting wallet connect flow`);
-  await withWalletFlowLock(profileLabel, async () => {
-    const walletPage = await ensureOkxUnlocked(context, options, profileLabel);
-    if (walletPage && !walletPage.isClosed()) {
-      log(`[${profileLabel}] wallet unlocked, closing extension home tab before Axis login`);
-      await walletPage.close().catch(() => {});
-    }
-    log(`[${profileLabel}] wallet unlocked, returning to Axis tab`);
-    await page.bringToFront();
-    await shortPause();
-    await connectWalletOnAxis(page, context, null, options, profileLabel, forceLogin);
-  });
-  log(`[${profileLabel}] waiting for cookies after wallet connect`);
+  log(`[${profileLabel}] starting wallet connect flow`);
+  const walletPage = await ensureOkxUnlocked(context, options, profileLabel);
+  if (walletPage && !walletPage.isClosed()) {
+    log(`[${profileLabel}] wallet unlocked, closing extension home tab before Axis login`);
+    await walletPage.close().catch(() => {});
+  }
+  log(`[${profileLabel}] wallet unlocked, returning to Axis tab`);
+  await page.bringToFront();
+  await shortPause();
+  await connectWalletOnAxis(page, context, null, options, profileLabel, forceLogin);
+  log(`[${profileLabel}] wallet connect flow completed`);
 }
 
 async function getCookieResultFromCurrentSession(context, page, options, profileLabel) {
@@ -2459,6 +3198,33 @@ async function processProfile(profile, options, workerIndex = 0, workerCount = 1
       return result;
     }
 
+    if (options.exportWalletAddresses) {
+      const { connectedAutomatically, publicWalletAddress } = await exportAxisPublicWalletAddress(
+        page,
+        context,
+        options,
+        profileLabel,
+      );
+      result.status = "success";
+      result.action = "export-wallet-addresses";
+      result.walletConnectedAutomatically = connectedAutomatically;
+      result.publicWalletAddress = publicWalletAddress;
+      result.walletAddressCapturedAt = new Date().toISOString();
+      result.message = "Public Deposit wallet address exported";
+      return result;
+    }
+
+    if (options.openWalletExport) {
+      const exportState = await openAxisWalletExportModal(page, profileLabel);
+      await waitForManualExportCheckpoint(profileLabel, exportState);
+      result.status = "success";
+      result.action = "open-wallet-export";
+      result.walletExportReady = true;
+      result.availableActions = exportState.availableActions;
+      result.message = "Export wallet modal opened for manual copy";
+      return result;
+    }
+
     const cookieResult = options.getCookieOnly
       ? await getCookieResultFromCurrentSession(context, page, options, profileLabel)
       : await getCookieResultWithWalletFlow(context, page, options, profileLabel);
@@ -2469,6 +3235,17 @@ async function processProfile(profile, options, workerIndex = 0, workerCount = 1
     result.status = "success";
     result.action = options.getCookieOnly ? "get-cookie-only" : "get-cookie";
     result.cookieHeader = cookieHeader;
+    result.privyRequestReady = PRIVY_REQUEST_COOKIE_NAMES.every((name) => (
+      cookies.some((cookie) => cookie.name === name)
+    ));
+    if (!result.privyRequestReady) {
+      const missingPrivyCookieNames = PRIVY_REQUEST_COOKIE_NAMES.filter((name) => (
+        !cookies.some((cookie) => cookie.name === name)
+      ));
+      log(
+        `[profile ${profile.index}] Axis cookies are valid, but Privy request cookies are missing: ${missingPrivyCookieNames.join(", ")}`,
+      );
+    }
   } catch (error) {
     result.status = "error";
     result.error = error instanceof Error ? error.message : String(error);
@@ -2530,21 +3307,51 @@ async function runProfiles(profiles, options, onResult) {
 }
 
 async function main() {
-  const parsedOptions = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  let envConfig = {
+    keys: [],
+    loaded: false,
+    path: "",
+  };
+
+  if (!argv.includes("--help") && !argv.includes("-h") && !argv.includes("--skip-env-file")) {
+    envConfig = await loadEnvConfig({
+      argv,
+      defaultFileName: "axis-cookies.env",
+    });
+  }
+
+  const parsedOptions = parseArgs(argv);
+  await assertGpmApiReady(parsedOptions.apiBase, parsedOptions.sort);
   const options = await promptForMissingOptions(parsedOptions);
+  const forcedManualExportConcurrency = options.openWalletExport && options.concurrency !== 1;
+  if (forcedManualExportConcurrency) {
+    options.concurrency = 1;
+  }
   const runTimestamp = formatRunTimestamp();
   const runOutputPaths = buildRunOutputPaths(
     options.output,
     options.txtOutput,
+    options.cookieCsvOutput,
     options.errorOutput,
+    options.walletAddressCsvOutput,
     runTimestamp,
   );
-  const { runDirPath, outputPath, txtOutputPath, errorOutputPath } = runOutputPaths;
+  const {
+    runDirPath,
+    outputPath,
+    txtOutputPath,
+    cookieCsvOutputPath,
+    errorOutputPath,
+    walletAddressCsvOutputPath,
+  } = runOutputPaths;
   const logFilePath = join(runDirPath, "axis-cookies.log");
 
   options.output = outputPath;
   options.txtOutput = txtOutputPath;
+  options.cookieCsvOutput = cookieCsvOutputPath;
   options.errorOutput = errorOutputPath;
+  options.walletAddressCsvOutput = walletAddressCsvOutputPath;
 
   await mkdir(runDirPath, { recursive: true });
   configureLogFile(logFilePath);
@@ -2558,8 +3365,26 @@ async function main() {
   log(`[init] output folder: ${runDirPath}`);
   log(`[init] output JSON: ${resolveOutputPath(options.output)}`);
   log(`[init] output TXT: ${resolveOutputPath(txtOutputPath)}`);
+  log(`[init] output cookie CSV: ${resolveOutputPath(cookieCsvOutputPath)}`);
+  if (options.exportWalletAddresses) {
+    log(`[init] output wallet address CSV: ${resolveOutputPath(walletAddressCsvOutputPath)}`);
+  }
   log(`[init] output errors JSON: ${resolveOutputPath(errorOutputPath)}`);
   log(`[init] output log: ${resolveOutputPath(logFilePath)}`);
+  log(envConfig.loaded
+    ? `[init] loaded ENV config: ${envConfig.path} (${envConfig.keys.length} keys)`
+    : `[init] ENV config not found, using CLI/defaults: ${envConfig.path || "axis-cookies.env"}`
+  );
+  log(`[init] OKX extension ID: ${options.okxExtensionId}`);
+  if (options.exportWalletAddresses) {
+    log("[init] public wallet address mode: connects OKX when needed, opens Deposit, and saves public addresses to CSV");
+  }
+  if (options.openWalletExport) {
+    log("[init] manual wallet export mode: opens Deposit -> Export private key and pauses; secret values are not read or saved");
+  }
+  if (forcedManualExportConcurrency) {
+    log("[init] manual wallet export mode processes one profile at a time; concurrency forced to 1");
+  }
 
   const profiles = await selectProfiles(options);
   if (profiles.length === 0) {
@@ -2573,6 +3398,10 @@ async function main() {
     persistQueue = persistQueue.then(async () => {
       await persistResults(options.output, partialResults);
       await persistCookieLines(txtOutputPath, partialResults);
+      await persistCookieCsv(cookieCsvOutputPath, partialResults);
+      if (options.exportWalletAddresses) {
+        await persistWalletAddressCsv(walletAddressCsvOutputPath, partialResults);
+      }
       await persistErrorResults(errorOutputPath, partialResults);
     });
     await persistQueue;
@@ -2580,6 +3409,10 @@ async function main() {
 
   log(`[done] wrote ${results.length} results to ${resolveOutputPath(options.output)}`);
   log(`[done] wrote ${results.filter((result) => result.status === "success" && result.cookieHeader).length} cookie lines to ${resolveOutputPath(txtOutputPath)}`);
+  log(`[done] wrote ${results.filter((result) => result.status === "success" && result.cookieHeader).length} profile-cookie rows to ${resolveOutputPath(cookieCsvOutputPath)}`);
+  if (options.exportWalletAddresses) {
+    log(`[done] wrote ${results.filter((result) => result.status === "success" && result.publicWalletAddress).length} wallet address rows to ${resolveOutputPath(walletAddressCsvOutputPath)}`);
+  }
   log(`[done] wrote ${results.filter((result) => result.status === "error").length} failed profiles to ${resolveOutputPath(errorOutputPath)}`);
   await flushLogs();
 }

@@ -1,0 +1,6 @@
+{
+  "disableExperimentalSEAWarning": true,
+  "main": "D:\\API_GETCOOKIE_Axisrobotics\\dist\\build\\axis-login-and-sign.bundle.obfuscated.cjs",
+  "output": "D:\\API_GETCOOKIE_Axisrobotics\\dist\\build\\axis-login-and-sign.blob",
+  "useCodeCache": true
+}

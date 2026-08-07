@@ -1,4 +1,5 @@
 node_modules/
+axis-cookies.env
 axis-cookies.json
 axis-cookies.txt
 axis-cookies.errors.json
@@ -6,3 +7,11 @@ axis-cookies.errors.json
 *-axis-cookies.txt
 *-axis-cookies.errors.json
 *.log
+axis-wallet-phrases-*/
+axis-cookies-and-phrases-*/
+axis-wallet-phrases.csv
+axis-wallet-phrases.errors.json
+axis-wallet-addresses.csv
+axis-wallet-addresses-*/
+axis-gas.env
+axis-gas-results-*/

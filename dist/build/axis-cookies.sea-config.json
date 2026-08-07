@@ -1,0 +1,6 @@
+{
+  "disableExperimentalSEAWarning": true,
+  "main": "D:\\API_GETCOOKIE_Axisrobotics\\dist\\build\\axis-cookies.bundle.obfuscated.cjs",
+  "output": "D:\\API_GETCOOKIE_Axisrobotics\\dist\\build\\axis-cookies.blob",
+  "useCodeCache": true
+}
